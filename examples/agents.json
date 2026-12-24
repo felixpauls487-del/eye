@@ -1,0 +1,14 @@
+{
+  "editor": {
+    "url": "http://127.0.0.1:11434/v1/chat/completions",
+    "model": "llama3.2",
+    "instructions": "Write a concise answer and retain original source URLs."
+  },
+  "reviewer": {
+    "url": "https://example.org/v1/chat/completions",
+    "model": "replace-with-your-model",
+    "key_env": "EYE_REVIEWER_KEY",
+    "protocol": "chat",
+    "instructions": "Identify assumptions and missing evidence. Cite sources."
+  }
+}

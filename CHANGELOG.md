@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 • 2026-12-24
+
+- Launch a bilingual full-screen interface with `eye`. Preview results, mark several pages, search within text, copy citations and navigate back or forward. Keep `--plain` for line mode.
+- Collect excerpts and notes on a session desk. Build a prompt locally with `/handoff`, then copy it or save it as Markdown.
+- Choose a model profile, review the exact text and endpoint, then ask a question, chat, compare, summarize or extract tasks. Support OpenAI Chat Completions and Anthropic Messages formats, including compatible local servers.
+- List profiles with `eye --agents` or use `--ask` for direct scripted requests. Existing search, JSON and MCP commands continue to work without an AI provider.
+- Test keyboard navigation, resize behavior, request previews, local handoffs, conversation isolation and both wire formats against a loopback server.
+
 ## 0.3.0 • 2026-12-24
 
 - Compare the complete extracted text across repeat visits with `--changes`. Preserve the previous baseline if the diff is too large.

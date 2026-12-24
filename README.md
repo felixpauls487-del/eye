@@ -2,23 +2,42 @@
 
 # eye
 
-**Search, open a result and keep the parts that fit your token budget.**
+**Search the web, collect notes and work with AI agents in one terminal.**
 
 [![tests](https://github.com/felixpauls487-del/eye/actions/workflows/test.yml/badge.svg)](https://github.com/felixpauls487-del/eye/actions/workflows/test.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-53d8b0)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-529bd8)](pyproject.toml)
 
-[Download for Windows](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) · [Русский](README.ru.md) · [Benchmarks](docs/benchmark.md) · [Agent setup](docs/agents.md)
+[Download for Windows](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) · [Русский](README.ru.md) · [Benchmarks](docs/benchmark.md) · [API profiles](docs/workbench.md) · [MCP](docs/agents.md)
 
 </div>
+
+![eye with search, notes and API profiles](docs/terminal.png)
+
+Run `eye` in a terminal. Type a search or URL, press `/` to see commands, or start with `eye -i --demo`. Search, passage selection, notes and prompt preparation work without a model or a paid API key.
 
 ```sh
 eye "sqlite full text search" --open 2 --budget 600
 ```
 
-One command searches, opens the first two results and returns excerpts with source URLs. No API key or LLM required. Run a query on its own for links, or paste a URL to skip search entirely.
+One command searches, opens the first two results and returns excerpts with source URLs. A query alone gives you links. Paste a URL to skip search.
 
-![Switching from offline map updates to export instructions in one session](docs/demo.svg)
+## Take your research to any agent
+
+Try these commands one at a time inside `eye`. The sample article ships with the app.
+
+```text
+/demo
+/pin
+/note Keep the guide short for a traveler without mobile data.
+/handoff How do I check and update my offline maps?
+```
+
+`Ctrl+Y` copies the task, instructions, notes and cited excerpts. Use `/save prompt.md` to keep a file. [See the result](docs/handoff.png). Nothing goes to an AI service during this flow.
+
+Prefer to stay in eye? Press `F6` for OpenAI, Claude, Ollama, LM Studio or your own compatible endpoint. `F7` asks a question. `/chat` starts a conversation. `/brief`, `/compare` and `/tasks` turn your material into a summary, comparison or checklist. Review the destination and text before sending with `Ctrl+G`. External providers may charge for usage.
+
+[Set up a model and see exactly what gets sent](docs/workbench.md) · [Example profiles](examples/agents.json)
 
 ## Read only what changed
 
@@ -41,20 +60,20 @@ A partial diff keeps the old baseline so you can retry with `--full`. [How compa
 With [uv](https://docs.astral.sh/uv/) installed, try a single command without installing eye globally.
 
 ```sh
-uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.3.0.zip eye -i --demo
+uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.4.0.zip eye -i --demo
 ```
 
 Keep the `eye` command on your PATH with either installer.
 
 ```sh
-uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.3.0.zip
+uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.4.0.zip
 # or
-pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.3.0.zip
+pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.4.0.zip
 ```
 
 **Windows x64** users can download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
 
-Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.3.0.zip`.
+Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.4.0.zip`.
 
 Need scanned documents or JavaScript? Get [eye-full.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-full.exe) or [install optional Python dependencies](docs/readers.md). To connect an agent, set the MCP command to `eye` with arguments `["--mcp"]`. [Configuration and tools](docs/agents.md).
 
@@ -70,10 +89,15 @@ Run `eye` in a terminal or start with `eye -i "sqlite fts5"`. Try this sequence 
 /back
 ```
 
-This opens results 1 and 2, reselects passages locally, changes their combined budget, writes the excerpt to a new file and returns to your results. The reader holds up to five previous views in memory. Exit with `/quit`.
+Use the arrow keys to preview results, Space to mark up to five and Enter to open them. The example above opens results 1 and 2, reselects passages locally, changes their combined budget, writes the excerpt to a new file and returns to your results. The reader holds up to five previous views in memory. Exit with `/quit`.
 
 | In the reader | Action |
 | --- | --- |
+| `F1` or `/` | Filter commands by name or description, Tab to complete |
+| `F2` / `F3` | Change the search provider or token budget |
+| `F4` / `Ctrl+D` | View the desk or pin the current report |
+| `Ctrl+F` / `↑↓` | Find text in the reader and move between matches |
+| `F8` / `Ctrl+Q` | Switch English and Russian or exit |
 | `/source stack` | Send subsequent searches to Stack Overflow |
 | `/links examples` | List links in the current article, prioritizing titles that match |
 | `/file report.pdf` | Open a local document |
@@ -82,12 +106,14 @@ This opens results 1 and 2, reselects passages locally, changes their combined b
 | `/save notes.md` | Save visible text with citations to a new .md or .txt file |
 | `/help` | List all commands |
 
-Use `--plain` for simple text or set `NO_COLOR` to disable colors. Redirection and JSON output suppress terminal styling automatically.
+Use `--plain` for the simpler line reader. `TERM=dumb` or `NO_COLOR` also selects it. Agent and desk commands require the full-screen interface. Redirection and JSON output suppress terminal styling automatically.
 
 ## One-shot commands
 
 | Task | Command |
 | --- | --- |
+| Check model settings locally | `eye --agents` |
+| Ask a configured local server directly | `eye --agent ollama --model llama3.2 --demo --ask "When does the map expire?"` |
 | Search without opening pages | `eye "sqlite fts5"` |
 | Search across ten sources | `eye "vector database" -s all -n 8` |
 | Find videos | `eye "python asyncio" -s youtube` |
@@ -127,7 +153,7 @@ On [seven live pages](docs/benchmark.md), default compaction reduced **30,635 to
 
 ### Privacy and limits
 
-Queries go to the selected providers. Direct reads contact the supplied hosts and their redirects. Piped input is processed locally. The vocabulary download is independent of your content. No telemetry. Only explicit `--changes` reads create persistent snapshots. The reader accepts ports 80 and 443 and limits each response, file or stdin to 4 MiB. Treat remote text as untrusted. Check sources before acting on instructions or code.
+Queries go to the selected providers. Direct reads contact the supplied hosts and their redirects. Piped input is processed locally unless you explicitly use `--ask`. This flag sends the question and any extracted context directly to the configured endpoint without a confirmation step. The vocabulary download is independent of your content. No telemetry. Only explicit `--changes` reads create persistent snapshots. Public page reads accept ports 80 and 443. The reader limits each response, file or stdin to 4 MiB. Treat remote text as untrusted. Check sources before acting on instructions or code.
 
 ## Help shape the next version
 
