@@ -17,6 +17,7 @@ OPENABLE = (*PROVIDERS, "link", "reddit-index")
 HELP = """  Enter search terms, a URL, gh:owner/repo, yt:VIDEO_ID or r:Python.
   2  or  1 3       Read numbered results together
   /back            Return to the previous view
+  /forward         Restore the next view
   /links [words]   List links from the current article
   /focus [words]   Reselect passages, or clear focus
   /budget 300      Set total tokens (or /budget auto)
@@ -43,10 +44,14 @@ class Session:
         self.full = full
         self.current: Screen | None = None
         self.history: list[View] = []
+        self.future: list[View] = []
 
     def display(self, view, *, push=True):
-        report = view.report(self.budget, self.full)
+        report = view.report(
+            self.budget, self.full or view.docs[0].source in {"desk", "agent", "handoff"}
+        )
         if push and self.current:
+            self.future = []
             self.history = (self.history + [self.current.view])[-5:]
         self.current = Screen(view, report)
 
@@ -88,11 +93,15 @@ class Session:
             self.display(View([read_file(arg.strip('"'))]))
         elif cmd == "/demo":
             self.display(engine.demo())
-        elif cmd == "/back":
-            if not self.history:
-                raise EyeError("No previous view")
-            self.display(self.history[-1], push=False)
-            self.history.pop()
+        elif cmd in ("/back", "/forward"):
+            back = cmd == "/back"
+            source, dest = (self.history, self.future) if back else (self.future, self.history)
+            if not source or not self.current:
+                raise EyeError("No previous view" if back else "No next view")
+            old = self.current.view
+            self.display(source[-1], push=False)
+            dest.append(old)
+            source.pop()
         elif cmd in ("/budget", "/full"):
             old = self.budget, self.full
             if cmd == "/full":

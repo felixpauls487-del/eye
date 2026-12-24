@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 
 from . import __version__, engine
@@ -18,10 +19,11 @@ def parser():
         prog="eye",
         allow_abbrev=False,
         usage="eye [QUERY | URL ... | gh:OWNER/REPO | -] [options]",
-        description="Search, read and fit sources into a token budget.",
+        description="Search, collect notes and work with AI agents in one terminal.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""Try it
-  eye                                    interactive reader
+  eye                                    full-screen reader (F1 for commands)
+  eye --plain                            line-by-line reader
   eye -i "sqlite fts5"                   search, then pick a number
   eye "python asyncio" --open 2 -b 600   read two pages
   eye gh:rtk-ai/rtk -f install --stats   focus a README
@@ -29,7 +31,8 @@ def parser():
   eye yt:rfscVS0vtbw                     read captions or video details
   eye r:Python                           browse a public subreddit
   eye https://example.org --changes      compare with your last read
-  eye --demo --json                      inspect agent output
+  eye --agents                           list API profiles
+  eye --demo --json                      inspect compact output
 
 First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
     )
@@ -71,6 +74,15 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
         "-b", "--budget", type=int, metavar="N", help="maximum tokens including citations"
     )
     budget.add_argument("--full", action="store_true", help="show all extracted text")
+    agents = p.add_argument_group("Agents")
+    agents.add_argument(
+        "--agents", action="store_true", help="list profiles without contacting an API"
+    )
+    agents.add_argument("--agent", metavar="NAME", help="select a profile for the reader or --ask")
+    agents.add_argument("--model", metavar="ID", help="override the profile model")
+    agents.add_argument(
+        "--ask", metavar="QUESTION", help="send a question and optional cited excerpt to the API"
+    )
     out = p.add_argument_group("Output")
     mode = out.add_mutually_exclusive_group()
     mode.add_argument(
@@ -79,7 +91,10 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
     mode.add_argument(
         "--json", action="store_true", help="text, sources, warnings and stats as JSON"
     )
-    out.add_argument("--plain", action="store_true", help="skip terminal styling")
+    out.add_argument("--plain", action="store_true", help="line mode without terminal styling")
+    out.add_argument(
+        "--lang", choices=["ru", "en"], help="full-screen language (default: system locale)"
+    )
     out.add_argument("--stats", action="store_true", help="measure token savings on stderr")
     p.add_argument("--mcp", action="store_true", help="serve read-only agent tools over stdio")
     p.add_argument("--demo", action="store_true", help="read a bundled sample")
@@ -116,6 +131,13 @@ def validate(args):
         or args.interactive
     ):
         raise EyeError("--changes needs one direct URL, shortcut or --file, without --links or -i")
+    if (
+        args.ask is None
+        and not args.interactive
+        and (args.agent or args.model)
+        and (args.target or args.file or args.demo)
+    ):
+        raise EyeError("Use --agent or --model with --ask or -i")
     if args.ocr and (not (args.file or single_url) or args.links):
         raise EyeError("--ocr needs one PDF URL or --file")
     if args.render and (not single_url or args.pages):
@@ -157,8 +179,55 @@ def gather(args):
 
 def run(args, ui, p):
     validate(args)
+    if args.agents:
+        from .agents import profiles
+
+        rows = [
+            {
+                "agent": a.name,
+                "model": a.model,
+                "endpoint": a.url,
+                "key_env": a.key_env,
+                "configured": a.ready,
+            }
+            for a in profiles().values()
+        ]
+        if args.json:
+            print(json.dumps(rows, ensure_ascii=False))
+        else:
+            for row in rows:
+                state = "set" if row["configured"] else "setup"
+                print(
+                    f"{state:<7} {row['agent']:<14} {row['model'] or 'set --model':<26} {row['key_env'] or 'no key'}  {row['endpoint']}"
+                )
+        return
     terminal = sys.stdin.isatty() and sys.stdout.isatty()
     empty = not args.target and not args.demo and args.file is None
+    if args.ask is not None:
+        from .agents import Request, select, send
+
+        if not args.ask.strip() or args.interactive or args.changes:
+            raise EyeError("--ask needs a question without -i or --changes")
+        agent = select(args.agent, args.model)
+        agent.check()
+        context = ""
+        if not empty:
+            view = gather(args)
+            report = view.report(args.budget, args.full)
+            context = report.text
+            for note in view.warnings:
+                ui.message(note)
+            if args.stats:
+                ui.stats(report.stats)
+        answer = send(Request(agent, args.ask, context))
+        print(
+            json.dumps(
+                {"agent": agent.name, "model": agent.model, "text": answer}, ensure_ascii=False
+            )
+            if args.json
+            else answer
+        )
+        return
     interactive = args.interactive or (empty and terminal and not args.json)
     if interactive and (not terminal or args.target == ["-"]):
         raise EyeError("Interactive mode needs a terminal for both input and output")
@@ -168,6 +237,19 @@ def run(args, ui, p):
         if args.json:
             raise EyeError("Enter a query or use --demo")
         p.print_help()
+        return
+    if (
+        interactive
+        and not args.plain
+        and os.environ.get("TERM") != "dumb"
+        and "NO_COLOR" not in os.environ
+    ):
+        from .shell import Session
+        from .tui import EyeApp
+
+        session = Session(args.source, args.limit, args.budget, args.full)
+        initial = None if empty else lambda: gather(args)
+        EyeApp(session, lang=args.lang, initial=initial, agent=args.agent, model=args.model).run()
         return
     view = None
     if not empty:

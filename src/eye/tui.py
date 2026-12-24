@@ -1,0 +1,762 @@
+"""Keyboard-first terminal workbench. Loaded only for interactive terminals."""
+
+import asyncio
+from copy import copy
+from dataclasses import replace
+
+from rich.text import Text
+from textual import events, on
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import Input, OptionList, Static
+
+from . import __version__, agents
+from .compact import tokens
+from .desk import TASKS, Desk
+from .menu import Choice, choices, language
+from .net import EyeError
+from .presentation import (
+    GOLD,
+    LILAC,
+    MINT,
+    MUTED,
+    SKY,
+    WHITE,
+    article,
+    chips,
+    find_matches,
+    logo,
+    meter,
+    result_row,
+)
+from .read import clean
+from .shell import OPENABLE, Session
+
+
+class Query(Input):
+    def check_consume_key(self, key, character):
+        # Leave Space available to the results list only at an empty prompt.
+        if key == "space" and not self.value and self.app.mode == "results":
+            return False
+        return super().check_consume_key(key, character)
+
+
+class EyeApp(App):
+    CSS_PATH = "reader.tcss"
+    ENABLE_COMMAND_PALETTE = False
+    TITLE = "eye"
+    BINDINGS = [
+        Binding(key, action, show=False, priority=True)
+        for key, action in (
+            ("up", "move(-1)"),
+            ("down", "move(1)"),
+            ("pageup", "page(-1)"),
+            ("pagedown", "page(1)"),
+            ("space", "mark"),
+            ("escape", "escape"),
+            ("tab", "complete"),
+            ("f1", "fill('/')"),
+            ("f2", "fill('/source ')"),
+            ("f3", "fill('/budget ')"),
+            ("f4", "desk"),
+            ("f6", "fill('/agent ')"),
+            ("f7", "fill('/ask ')"),
+            ("f8", "language"),
+            ("ctrl+f", "fill('/find ')"),
+            ("ctrl+s", "fill('/save ')"),
+            ("ctrl+y", "copy"),
+            ("ctrl+g", "send"),
+            ("ctrl+l", "fill('')"),
+            ("ctrl+d", "pin"),
+            ("alt+left", "back"),
+            ("alt+right", "forward"),
+            ("ctrl+q", "quit"),
+        )
+    ]
+
+    def __init__(self, session=None, *, lang=None, initial=None, agent=None, model=None):
+        super().__init__()
+        self.session = session or Session()
+        self.lang = lang or language()
+        self.initial = initial
+        self.profile_error = ""
+        try:
+            self.profiles = agents.profiles()
+        except EyeError as exc:
+            self.profiles = agents.builtins()
+            self.profile_error = str(exc)
+        self.desk = Desk(agents.select(agent, model, self.profiles))
+        self.profiles[self.desk.agent.name] = self.desk.agent
+        self.pending = None
+        self.draft = ""
+        self.dialogue = False
+        self.busy = False
+        self.ticket = 0
+        self.menu = []
+        self.marked = set()
+        self.mode = ""
+        self.find = ""
+        self.hit = 0
+        self.places = {}
+        self.show_home = False
+
+    @property
+    def ru(self):
+        return self.lang == "ru"
+
+    def tr(self, en, ru):
+        return ru if self.ru else en
+
+    def compose(self) -> ComposeResult:
+        with Horizontal(id="top"):
+            yield Static(id="brand")
+            for name in ("source", "budget", "agent", "lang"):
+                yield Static(id=name, classes="hot")
+        with Vertical(id="frame"):
+            yield Static(id="logo")
+            yield Query(id="query", select_on_focus=False, max_length=4096)
+            yield Static(id="caption")
+            with Horizontal(id="workspace"):
+                yield OptionList(id="choices", markup=False)
+                with VerticalScroll(id="reader"):
+                    yield Static(id="article", markup=False)
+            yield Static(id="notice", markup=False)
+            yield Static(id="meter")
+        yield Static(id="shortcuts")
+
+    def on_mount(self):
+        self.line = self.query_one(Input)
+        self.options = self.query_one(OptionList)
+        self.reader = self.query_one(VerticalScroll)
+        self.options.can_focus = False
+        self.reader.can_focus = False
+        self.line.focus()
+        self.paint()
+        if self.profile_error:
+            self.notice(self.profile_error)
+        if self.initial:
+            self.launch("", initial=self.initial)
+
+    def on_resize(self, event):
+        if hasattr(self, "line"):
+            self.call_after_refresh(self.paint)
+
+    def put(self, name, text):
+        self.query_one("#" + name, Static).update(text)
+
+    @property
+    def current(self):
+        return None if self.show_home else self.session.current
+
+    def banner(self):
+        short = self.size.width < 70
+        agent = self.desk.agent.name
+        name = self.session.source
+        budget = "full" if self.session.full else str(self.session.budget or "auto")
+        brand = Text("◉ eye", style="bold " + MINT)
+        if not short:
+            brand.append("   " + __version__, MUTED)
+        if self.desk.pins and self.size.width >= 80:
+            brand.append(f"   ◆ {len(self.desk.pins)}", LILAC)
+        self.put("brand", brand)
+        for key, slot, label in (
+            ("F2", "source", name),
+            ("F3", "budget", budget + " tk"),
+            ("F6", "agent", agent[:15]),
+            ("F8", "lang", self.lang.upper()),
+        ):
+            widget = self.query_one("#" + slot)
+            widget.display = not (self.size.width < 54 and slot in ("source", "budget"))
+            self.put(slot, chips([(key, label)], 26))
+
+    def notice(self, text="", color=GOLD):
+        bar = self.query_one("#notice", Static)
+        bar.display = bool(text)
+        bar.update(Text(clean(text), style=color))
+
+    def command_choices(self, line, home):
+        if line.startswith("/agent "):
+            needle = line[7:].strip().casefold()
+            items = []
+            for a in self.profiles.values():
+                if needle in a.name.casefold():
+                    label = a.model or self.tr("Set /model", "Укажи /model")
+                    if a.key_env and not a.ready:
+                        label += "  ·  " + a.key_env
+                    items.append(Choice("/agent " + a.name, a.name, label))
+            return sorted(items, key=lambda item: item.label.casefold() != needle)
+        return choices(line, self.lang, home)
+
+    def paint(self):
+        width, height = self.size
+        small = height < 23 or width < 64
+        self.screen.set_class(small, "small")
+        self.screen.set_class(height < 15, "tiny")
+        self.banner()
+        value = self.line.value
+        current = self.current
+        home = not current and not self.pending and not value.startswith("/") and not self.desk.chat
+        self.menu = [] if self.pending else self.command_choices(value, home)
+        if self.pending:
+            mode = "confirm"
+        elif home:
+            mode = "home"
+        elif self.menu or (value.startswith("/") and " " not in value):
+            mode = "menu"
+        elif current:
+            mode = "results" if all(d.source in OPENABLE for d in current.report.docs) else "read"
+        else:
+            mode = "empty"
+        old = self.mode
+        index = self.options.highlighted if old == mode else 0
+        self.mode = mode
+        frame = self.query_one("#frame")
+        frame.set_class(home, "home")
+        margin = max(0, (width - (78 if home else 132)) // 2)
+        frame.styles.margin = (0, margin)
+        frame.styles.width = width - 2 * margin
+        self.query_one("#logo").display = home
+        if home:
+            self.put("logo", logo(small, self.ru))
+        self.line.placeholder = self.tr(
+            "Search or paste a URL • / commands", "Поиск или ссылка • / команды"
+        )
+        if self.desk.chat:
+            self.line.placeholder = (
+                self.tr("Chat with ", "Чат с ")
+                + self.desk.agent.name
+                + "   ·   /chat "
+                + self.tr("to exit", "для выхода")
+            )
+        if self.pending:
+            self.line.placeholder = self.tr(
+                "Ctrl+G to send  ·  Esc to cancel", "Ctrl+G отправить  ·  Esc отменить"
+            )
+        self.line.border_title = (
+            self.tr(" Chat ", " Чат ") if self.desk.chat else self.tr(" Search ", " Поиск ")
+        )
+        if self.pending:
+            self.line.border_title = self.tr(" Review request ", " Проверь запрос ")
+        elif value.startswith("/"):
+            self.line.border_title = self.tr(" Command ", " Команда ")
+        split = mode == "results" and width >= 92
+        self.options.set_class(split, "split")
+        self.options.set_class(mode == "results", "results")
+        self.options.display = mode in ("results", "menu", "home") and (
+            bool(self.menu) or mode == "results"
+        )
+        self.reader.display = split or not self.options.display
+        self.query_one("#meter").display = mode in ("read", "results")
+        caption = Text()
+        if mode in ("home", "menu"):
+            caption.append(
+                self.tr("Quick actions", "Быстрые действия")
+                if home
+                else self.tr("Commands", "Команды"),
+                LILAC,
+            )
+            options = []
+            for item in self.menu:
+                limit = max(12, frame.styles.width.value - (4 if small else 10))
+                if home:
+                    label = Text(item.label)
+                    col = int(min(39, max(6, limit - 10)))
+                    label.truncate(col - 1, overflow="ellipsis", pad=True)
+                    desc = Text(" ").append(label).append(" " + item.detail, MUTED)
+                else:
+                    desc = Text(f"  {item.label:<15}")
+                    desc.append(item.detail, MUTED)
+                desc.truncate(int(limit), overflow="ellipsis")
+                options.append(desc)
+            self.options.set_options(options)
+            if options:
+                self.options.highlighted = 0
+            else:
+                self.put(
+                    "article",
+                    self.tr(
+                        "No matches. Press F1 for commands.", "Нет совпадений. F1 — список команд."
+                    ),
+                )
+        elif mode == "results":
+            docs = current.report.docs
+            old_index = self.places.get(id(current.view), (index, 0))[0]
+            col = int((width - 6) * 0.44) if split else width - 6
+            self.options.set_options(
+                [result_row(i, d, i in self.marked, col) for i, d in enumerate(docs, 1)]
+            )
+            self.options.highlighted = min(old_index or 0, len(docs) - 1)
+            caption.append(self.tr("Results", "Результаты") + f"  {len(docs)}", LILAC)
+            if self.marked:
+                caption.append(self.tr("   Selected ", "   Выбрано ") + str(len(self.marked)), MINT)
+            caption.append("   " + current.view.focus, MUTED)
+            self.preview()
+        elif mode == "read":
+            caption.append(self.tr("Reader", "Чтение"), LILAC)
+            if current.view.focus:
+                caption.append("   " + current.view.focus, SKY)
+            self.page_text = article(current.report, current.view.focus)
+            self.read_page()
+        elif mode == "confirm":
+            req = self.pending
+            caption.append(req.agent.name + "  ·  " + req.agent.model + "  ·  ", LILAC)
+            caption.append(
+                str(tokens(req.preview())) + self.tr(" text tokens", " ток. текста"), GOLD
+            )
+            text = Text(req.agent.url + "\n\n", style=SKY)
+            text.append(req.preview(), style=WHITE)
+            self.put("article", text)
+            if old != "confirm":
+                self.reader.scroll_home(animate=False)
+        else:
+            caption.append(self.tr("Workspace", "Рабочее место"), LILAC)
+            self.put("article", Text(self.guide(value)))
+        caption.truncate(max(12, width - 7), overflow="ellipsis")
+        self.put("caption", caption)
+        if current and mode in ("read", "results"):
+            self.put("meter", meter(current.report, width - 6, self.ru))
+        self.hints()
+
+    def guide(self, line):
+        guide = {
+            "/file": ("Enter a local file path", "Введи путь к локальному файлу"),
+            "/handoff": ("Enter a task to prepare a prompt locally", "Введи задание для промпта"),
+            "/drop": ("Enter a desk item number", "Введи номер материала на столе"),
+            "/note": ("Write a note for your desk", "Запиши заметку для рабочего стола"),
+            "/ask": (
+                "Write a question. Review before sending.",
+                "Напиши вопрос. Перед отправкой будет предпросмотр.",
+            ),
+            "/model": ("Enter the model ID for this session", "Введи ID модели для этого сеанса"),
+            "/save": ("Save as notes.md or notes.txt", "Сохранить в notes.md или notes.txt"),
+        }
+        if self.desk.chat and not line.startswith("/"):
+            return self.tr(
+                "Chat mode. Review every request before sending. /chat returns to search.",
+                "Режим чата. Перед отправкой можно проверить запрос. /chat вернёт к поиску.",
+            )
+        return self.tr(
+            *guide.get(line.partition(" ")[0], ("F1 for commands", "F1 — список команд"))
+        )
+
+    def hints(self):
+        t = self.tr
+        pairs = [
+            ("F1", t("menu", "меню")),
+            ("F4", t("desk", "стол")),
+            ("F7", t("ask", "спросить")),
+            ("Ctrl+Q", t("exit", "выход")),
+        ]
+        if self.mode == "confirm":
+            pairs = [
+                ("Ctrl+G", t("send to API", "отправить в API")),
+                ("Esc", t("cancel", "отмена")),
+                ("PgDn", t("review", "читать")),
+            ]
+        elif self.busy:
+            pairs = [("Esc", t("stop waiting", "перестать ждать"))]
+        elif self.mode == "menu":
+            pairs = [
+                ("↑↓", t("choose", "выбор")),
+                ("Enter", t("apply", "выбрать")),
+                ("Tab", t("complete", "дополнить")),
+                ("Esc", t("cancel", "отмена")),
+            ]
+        elif self.mode == "results":
+            pairs = [
+                ("↑↓", t("move", "выбор")),
+                ("Space", t("mark", "отметить")),
+                ("Enter", t("read", "открыть")),
+                ("Esc", t("back", "назад")),
+            ] + pairs
+        elif self.mode == "read":
+            pairs = [
+                ("Esc", t("back", "назад")),
+                ("Ctrl+F", t("find", "найти")),
+                ("Ctrl+D", t("pin", "на стол")),
+                ("F7", t("ask", "спросить")),
+                ("F1", t("menu", "меню")),
+            ]
+            if self.current.report.docs[0].source in {"desk", "agent", "handoff"}:
+                pairs = [
+                    ("Ctrl+Y", t("copy", "копировать")),
+                    ("Ctrl+S", t("save", "сохранить")),
+                    ("Esc", t("back", "назад")),
+                    ("F1", t("menu", "меню")),
+                ]
+            if self.find:
+                pairs = [("↑↓", t("matches", "совпадения")), ("Esc", t("close", "закрыть"))]
+        elif self.mode == "home":
+            pairs = [("↑↓", t("choose", "выбор")), ("Enter", t("open", "открыть"))] + pairs
+        self.put("shortcuts", chips(pairs, self.size.width - 4))
+
+    def preview(self):
+        if self.current and self.mode == "results" and self.reader.display:
+            i = self.options.highlighted or 0
+            if i < len(self.current.report.docs):
+                self.put("article", article(self.current.report, self.current.view.focus, i))
+                self.reader.scroll_home(animate=False)
+
+    @on(OptionList.OptionHighlighted)
+    def highlight(self):
+        self.preview()
+
+    @on(OptionList.OptionSelected)
+    def selected(self):
+        self.line.focus()
+        if not self.busy:
+            self.activate()
+
+    def read_page(self):
+        text = self.page_text.copy()
+        if self.find:
+            matches = find_matches(text, self.find)
+            if not matches:
+                self.notice(self.tr("No matches", "Совпадений нет"))
+            else:
+                self.hit %= len(matches)
+                begin, end = matches[self.hit]
+                text.stylize("bold #071519 on " + GOLD, begin, end)
+                self.notice(f"{self.hit + 1}/{len(matches)}   {self.find}", SKY)
+                width = max(8, self.reader.scrollable_content_region.width)
+                row = len(text[:begin].wrap(self.console, width)) - 1
+                self.call_after_refresh(self.reader.scroll_to, y=max(0, row - 2), animate=False)
+        self.put("article", text)
+
+    @on(Input.Changed)
+    def typing(self, event):
+        if self.pending or event.value != self.line.value:
+            return
+        if event.value.startswith("/") and self.mode in ("read", "results"):
+            self.remember()
+        if self.mode in ("menu", "empty") or event.value.startswith("/") or not self.current:
+            self.paint()
+
+    def check_action(self, action, parameters):
+        if action == "mark":
+            return self.mode == "results" and not self.line.value and not self.busy
+        if self.busy and action not in {"escape", "quit", "page", "move"}:
+            return False
+        if self.pending and action not in {"escape", "send", "quit", "page", "move"}:
+            return False
+        return True
+
+    def action_fill(self, value):
+        self.line.focus()
+        self.line.value = value
+        self.line.cursor_position = len(value)
+
+    def on_click(self, event: events.Click):
+        if self.pending or self.busy or not event.widget:
+            return
+        key = event.widget.id
+        if key in ("source", "budget", "agent"):
+            self.action_fill("/" + key + " ")
+        elif key == "lang":
+            self.action_language()
+        elif key == "brand":
+            self.execute("/home")
+
+    def action_language(self):
+        self.lang = "en" if self.ru else "ru"
+        self.paint()
+
+    def action_mark(self):
+        i = self.options.highlighted or 0
+        if i + 1 not in self.marked and len(self.marked) >= 5:
+            return self.notice(self.tr("Select up to five", "Можно выбрать до пяти"))
+        self.marked.symmetric_difference_update({i + 1})
+        self.remember()
+        self.paint()
+        self.options.highlighted = min(i + 1, self.options.option_count - 1)
+
+    def action_page(self, direction):
+        if self.reader.display:
+            self.reader.scroll_relative(
+                y=direction * max(1, self.reader.size.height - 3), animate=False
+            )
+        elif self.options.display:
+            (self.options.action_page_down if direction > 0 else self.options.action_page_up)()
+
+    def action_move(self, direction):
+        if self.options.display:
+            (self.options.action_cursor_down if direction > 0 else self.options.action_cursor_up)()
+        elif self.mode == "read" and self.find:
+            self.hit += direction
+            self.read_page()
+        else:
+            self.reader.scroll_relative(y=direction * 2, animate=False)
+
+    def action_complete(self):
+        if self.menu:
+            self.action_fill(self.menu[self.options.highlighted or 0].value)
+
+    def activate(self):
+        if self.menu:
+            cmd = self.menu[self.options.highlighted or 0].value
+            if cmd.endswith(" "):
+                self.action_fill(cmd)
+            else:
+                self.execute(cmd)
+        elif self.mode == "results":
+            ids = sorted(self.marked) or [(self.options.highlighted or 0) + 1]
+            self.execute(" ".join(map(str, ids)))
+
+    @on(Input.Submitted)
+    def submit(self, event):
+        if self.busy or self.pending:
+            return
+        value = event.value.strip()
+        if not value and self.mode == "read" and self.find:
+            return self.action_move(1)
+        if not value or (
+            self.menu
+            and event.value.startswith("/")
+            and (value not in ("/focus", "/links") or " " not in event.value)
+        ):
+            return self.activate()
+        if value == "/help" or value == "?":
+            return self.action_fill("/")
+        if value in ("/agent", "/budget", "/source"):
+            return self.action_fill(value + " ")
+        self.execute(value)
+
+    def action_copy(self):
+        if not self.current:
+            return
+        import pyperclip
+
+        try:
+            pyperclip.copy(self.current.report.text)
+            self.notice(self.tr("Copied with sources", "Текст и ссылки скопированы"), MINT)
+        except (pyperclip.PyperclipException, OSError):
+            self.notice(
+                self.tr(
+                    "Clipboard unavailable. Use /save", "Буфер обмена недоступен. Используй /save"
+                )
+            )
+
+    def action_pin(self):
+        self.execute("/pin")
+
+    def action_desk(self):
+        self.execute("/desk")
+
+    def action_back(self):
+        self.execute("/back")
+
+    def action_forward(self):
+        self.execute("/forward")
+
+    def action_escape(self):
+        if self.busy:
+            self.ticket += 1
+            self.busy = False
+            self.line.disabled = False
+            self.line.focus()
+        elif self.pending:
+            self.pending = None
+            self.line.disabled = False
+            self.action_fill(self.draft)
+        elif self.line.value:
+            self.action_fill("")
+        elif self.find:
+            self.find = ""
+        elif self.marked:
+            self.marked.clear()
+        elif self.desk.chat:
+            self.desk.chat = False
+        elif self.current:
+            return self.execute("/back" if self.session.history else "/home")
+        self.notice("")
+        self.paint()
+
+    def remember(self):
+        if self.current and self.mode in ("results", "read"):
+            self.places[id(self.current.view)] = (
+                self.options.highlighted or 0,
+                self.reader.scroll_y,
+            )
+
+    def execute(self, line):
+        cmd, _, arg = line.partition(" ")
+        arg = arg.strip()
+        self.notice("")
+        self.remember()
+        self.action_fill("")
+        try:
+            if cmd in ("/quit", "/exit", ":q"):
+                self.exit()
+                return
+            if not self.current and cmd in ("/copy", "/save", "/focus", "/links"):
+                raise EyeError(self.tr("Open material first", "Сначала открой материал"))
+            if cmd == "/back" and self.show_home and self.session.current:
+                return self.reveal()
+            if cmd == "/home":
+                self.show_home = True
+                self.desk.chat = False
+                self.find = ""
+                self.marked.clear()
+            elif cmd == "/lang":
+                return self.action_language()
+            elif cmd == "/copy":
+                self.action_copy()
+            elif cmd == "/save":
+                self.session.save(arg)
+                self.notice(self.tr("Saved ", "Сохранено ") + arg, MINT)
+            elif cmd == "/find":
+                if not self.current or self.current.report.docs[0].source in OPENABLE:
+                    raise EyeError(self.tr("Open an article first", "Сначала открой статью"))
+                self.find, self.hit = arg, 0
+            elif cmd == "/agent":
+                self.desk.agent = agents.select(arg, available=self.profiles)
+                self.desk.chat = False
+                self.notice(self.desk.agent.url + " · " + (self.desk.agent.model or "/model"), SKY)
+            elif cmd == "/model":
+                if not arg:
+                    raise EyeError("/model NAME")
+                self.desk.agent = replace(self.desk.agent, model=arg)
+                self.profiles[self.desk.agent.name] = self.desk.agent
+                self.notice(self.desk.agent.name + " · " + arg, SKY)
+            elif cmd == "/chat":
+                self.desk.chat = not self.desk.chat
+                self.notice(
+                    self.tr("Chat", "Чат") if self.desk.chat else self.tr("Search", "Поиск"), MINT
+                )
+            elif cmd == "/reset":
+                self.desk.past.pop(self.desk.agent, None)
+                self.notice(self.tr("Chat history reset", "История чата сброшена"), MINT)
+            elif cmd == "/pin":
+                if not self.current or self.current.report.docs[0].source == "desk":
+                    raise EyeError(self.tr("Open material first", "Сначала открой материал"))
+                self.desk.add(self.current.report.text.strip())
+                self.notice(self.tr("Pinned · F4 desk", "Добавлено на стол · F4"), MINT)
+            elif cmd == "/handoff":
+                self.session.display(self.desk.handoff(arg, self.current, self.ru))
+                self.reveal()
+                self.notice(
+                    self.tr(
+                        "Prepared locally · Ctrl+Y to copy",
+                        "Готово на устройстве · Ctrl+Y скопировать",
+                    ),
+                    MINT,
+                )
+                return
+            elif cmd in ("/note", "/undo", "/desk", "/drop"):
+                if cmd == "/note":
+                    self.desk.add(arg)
+                if cmd == "/undo" and self.desk.pins:
+                    self.desk.pins.pop()
+                if cmd == "/drop":
+                    if not arg.isdecimal() or not 1 <= int(arg) <= len(self.desk.pins):
+                        raise EyeError(
+                            self.tr("Choose a number from /desk", "Выбери номер из /desk")
+                        )
+                    self.desk.pins.pop(int(arg) - 1)
+                if cmd in ("/undo", "/drop") and not self.desk.pins:
+                    self.execute("/home")
+                    self.notice(self.tr("Desk empty", "Стол пуст"), SKY)
+                    return
+                self.session.display(self.desk.view(self.ru))
+                return self.reveal()
+            elif cmd in {*TASKS, "/ask"} or (self.desk.chat and not cmd.startswith("/")):
+                if not cmd.startswith("/"):
+                    cmd, arg = "/chat", line
+                self.draft = line if cmd in ("/ask", "/chat") else ""
+                self.pending = self.desk.prepare(cmd, arg, self.current, self.ru)
+                self.dialogue = cmd == "/chat"
+                self.line.disabled = True
+                self.notice(
+                    self.tr(
+                        "Verify the text and endpoint. API charges may apply.",
+                        "Проверь текст и адрес. Запрос может быть платным.",
+                    )
+                )
+            else:
+                return self.launch(line)
+        except EyeError as exc:
+            self.notice(str(exc))
+        self.paint()
+
+    def action_send(self):
+        if self.pending and not self.busy:
+            req = self.pending
+            self.pending = None
+            self.launch("", request=req)
+
+    def launch(self, line, initial=None, request=None):
+        # Work on a detached navigation stack. Late network results cannot overwrite
+        # a newer screen after Esc, even if the underlying socket is still open.
+        self.ticket += 1
+        ticket = self.ticket
+        self.busy = True
+        self.line.disabled = True
+        self.paint()
+        self.notice(
+            self.tr(
+                "Waiting for agent…" if request else "Loading…",
+                "Ожидание агента…" if request else "Загрузка…",
+            ),
+            MINT,
+        )
+        session = copy(self.session)
+        session.history = self.session.history.copy()
+        session.future = self.session.future.copy()
+
+        if self.show_home and session.current:
+            session.history = (session.history + [session.current.view])[-5:]
+            session.current = None
+            session.future.clear()
+
+        def load():
+            if request:
+                return agents.send(request)
+            if initial:
+                session.display(initial())
+                return True
+            return session.submit(line)
+
+        async def work():
+            try:
+                result = await asyncio.to_thread(load)
+                if ticket != self.ticket:
+                    return
+                if request:
+                    session.display(self.desk.answer(request, result, self.dialogue))
+                self.session = session
+                self.notice("")
+                if result:
+                    self.reveal()
+                else:
+                    self.paint()
+            except Exception as exc:
+                if ticket == self.ticket:
+                    self.notice(str(exc) if isinstance(exc, EyeError) else type(exc).__name__)
+                    self.paint()
+            finally:
+                if ticket == self.ticket:
+                    self.busy = False
+                    self.line.disabled = False
+                    self.line.focus()
+                    self.hints()
+
+        self.run_worker(work())
+
+    def reveal(self):
+        self.show_home = False
+        self.find = ""
+        self.marked.clear()
+        current = self.current
+        keep = {id(v) for v in [*self.session.history, *self.session.future, current.view]}
+        self.places = {key: value for key, value in self.places.items() if key in keep}
+        self.paint()
+        if self.mode == "read":
+            pos = self.places.get(id(current.view), (0, 0))[1]
+            self.call_after_refresh(self.reader.scroll_to, y=pos, animate=False)
+        warnings = current.view.warnings.copy()
+        if current.report.stats["omitted_sources"]:
+            warnings.append(
+                self.tr("Some results exceed the budget", "Часть результатов не влезла в лимит")
+            )
+        self.notice(" · ".join(warnings))
