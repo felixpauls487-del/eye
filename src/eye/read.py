@@ -69,10 +69,16 @@ def html_page(response):
     name = clean(title.get_text(" ", strip=True)) if title else urlsplit(response.url).hostname
     for tag in soup.select(
         "script,style,noscript,svg,iframe,nav,aside,footer,form,button,"
-        "template,[hidden],[aria-hidden=true],.sidebar,.headerlink,[role=navigation]"
+        "template,[hidden],[aria-hidden=true],.sidebar,.headerlink,[role=navigation],"
+        ".mw-editsection,.navbox,.reflist,.hatnote,.mw-references-wrap"
     ):
         tag.decompose()
-    main = soup.select_one("main, [role=main]") or soup.body or soup
+    main = (
+        soup.select_one("#mw-content-text .mw-parser-output")
+        or soup.select_one("main, [role=main]")
+        or soup.body
+        or soup
+    )
     articles = main.select("article")
     if len(articles) == 1 and len(articles[0].get_text(strip=True)) > 80:
         main = articles[0]

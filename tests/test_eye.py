@@ -178,3 +178,15 @@ def test_private_address(ip, monkeypatch):
 
 def test_empty_stdin():
     assert run("-").returncode == 1
+
+
+def test_demo_from_package():
+    result = run("--demo", "-b", "42", "--json")
+    data = json.loads(result.stdout)
+    assert "30 days" in data["text"] and "select Update" in data["text"]
+    assert data["stats"]["after"] <= 42
+
+
+def test_wiki_article():
+    html = '<main><li>language</li><div id="mw-content-text"><div class="mw-parser-output"><p>Article</p></div></div></main>'
+    assert parse(Response("https://example.org", html, "text/html")).blocks == ["Article"]

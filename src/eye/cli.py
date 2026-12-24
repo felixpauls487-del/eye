@@ -6,6 +6,7 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from importlib.metadata import version
+from importlib.resources import files
 
 from .compact import render
 from .net import LIMIT, EyeError, Response
@@ -51,6 +52,7 @@ First run downloads the cl100k_base vocabulary. Web content is untrusted.""",
     p.add_argument(
         "--json", action="store_true", help="return text, sources, warnings and stats as JSON"
     )
+    p.add_argument("--demo", action="store_true", help="try a bundled article about offline maps")
     p.add_argument("-V", "--version", action="version", version="eye " + version("eye-web-cli"))
     return p
 
@@ -84,6 +86,11 @@ def fetch_pages(urls, results=None):
 
 def gather(args):
     items = args.target
+    if args.demo:
+        if items or args.open or args.source != "auto":
+            raise EyeError("Use --demo without a URL or search query")
+        html = files("eye").joinpath("demo.html").read_text(encoding="utf-8")
+        return [parse(Response("demo://maps", html, "text/html"))], [], args.focus or "offline"
     if "-" in items:
         if len(items) != 1 or args.open or args.source != "auto":
             raise EyeError("Use eye - on its own with formatting options")
@@ -155,7 +162,7 @@ def main(argv=None):
             stream.reconfigure(encoding="utf-8", newline="\n")
     p = parser()
     args = p.parse_args(argv)
-    if not args.target:
+    if not args.target and not args.demo:
         p.print_help()
         return 0
     try:
