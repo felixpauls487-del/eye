@@ -131,7 +131,8 @@ def run(args):
     if args.budget is not None and args.budget < 1:
         raise EyeError("Budget must be positive")
     docs, notes, focus = gather(args)
-    text, used, stats = render(docs, focus, args.budget, args.full)
+    budget = 42 if args.demo and args.budget is None else args.budget
+    text, used, stats = render(docs, focus, budget, args.full)
     if stats["omitted_sources"]:
         notes.append(f"{stats['omitted_sources']} source(s) omitted to fit budget")
     if args.json:
