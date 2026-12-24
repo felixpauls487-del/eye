@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 • 2026-12-24
+
+- Compare the complete extracted text across repeat visits with `--changes`. Preserve the previous baseline if the diff is too large.
+- Serve search, read and session-local comparisons over MCP stdio.
+- Search YouTube, Reddit, Wiby and Google News RSS. Use `yt:` and `r:` shortcuts. Identify unavailable captions and third-party discussion indexes explicitly.
+- Add optional local English and Russian OCR for scanned PDFs and opt-in JavaScript rendering. Offer standard and full Windows builds.
+- Run 81 tests including the MCP SDK handshake and snapshot regression checks.
+
 ## 0.2.0 • 2026-12-24
 
 - Run `eye` in a terminal to start the interactive reader. Choose results by number, follow links, refocus locally, go back or save an excerpt.

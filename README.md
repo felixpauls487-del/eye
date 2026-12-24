@@ -20,25 +20,43 @@ One command searches, opens the first two results and returns excerpts with sour
 
 ![Switching from offline map updates to export instructions in one session](docs/demo.svg)
 
+## Read only what changed
+
+```sh
+eye https://docs.python.org/3/whatsnew/3.14.html --changes --stats
+```
+
+Run this once to save the full extraction locally. Run it again to get just the added and removed passages. Even a change outside the original excerpt counts. The [reproducible demo](examples/changes.py) changes one line in a 498-token file and returns **34 tokens**.
+
+```diff
+1 added · 1 removed
+− The default limit is 50.
++ The default limit is 100.
+```
+
+A partial diff keeps the old baseline so you can retry with `--full`. [How comparison and storage work](docs/changes.md).
+
 ## Try it
 
 With [uv](https://docs.astral.sh/uv/) installed, try a single command without installing eye globally.
 
 ```sh
-uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.2.0.zip eye -i --demo
+uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.3.0.zip eye -i --demo
 ```
 
 Keep the `eye` command on your PATH with either installer.
 
 ```sh
-uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.2.0.zip
+uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.3.0.zip
 # or
-pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.2.0.zip
+pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.3.0.zip
 ```
 
 **Windows x64** users can download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
 
-Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.2.0.zip`.
+Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.3.0.zip`.
+
+Need scanned documents or JavaScript? Get [eye-full.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-full.exe) or [install optional Python dependencies](docs/readers.md). To connect an agent, set the MCP command to `eye` with arguments `["--mcp"]`. [Configuration and tools](docs/agents.md).
 
 ## Browse in the terminal
 
@@ -71,7 +89,13 @@ Use `--plain` for simple text or set `NO_COLOR` to disable colors. Redirection a
 | Task | Command |
 | --- | --- |
 | Search without opening pages | `eye "sqlite fts5"` |
-| Search across six sources | `eye "vector database" -s all -n 8` |
+| Search across ten sources | `eye "vector database" -s all -n 8` |
+| Find videos | `eye "python asyncio" -s youtube` |
+| Read public captions or video info | `eye yt:rfscVS0vtbw -f functions` |
+| Browse subreddit links | `eye r:Python --links` |
+| Search Reddit | `eye "SQLite" -s reddit` |
+| Read headlines | `eye "open source" -s news` |
+| Explore independent websites | `eye "python" -s wiby` |
 | Find answers on Stack Overflow | `eye "python asyncio TaskGroup" -s stack` |
 | Look up papers by DOI metadata | `eye "graph neural networks" -s papers` |
 | Read pages from a PDF | `eye --file report.pdf --pages 2-5 --focus results` |
@@ -86,13 +110,11 @@ Use `--plain` for simple text or set `NO_COLOR` to disable colors. Redirection a
 
 ### Where the results come from
 
-- **auto** tries DuckDuckGo HTML first. When unavailable or empty it sends the query to Wikipedia, GitHub and Hacker News in parallel and reports the fallback. These sources have different coverage. General web results depend on provider availability.
-- **web**, **wiki**, **github**, **hn**, **stack** (Stack Overflow) and **papers** (Crossref) restrict search to one provider. **all** queries these six in parallel and removes duplicate URLs. Wikipedia selects Russian for Cyrillic queries and English otherwise.
-- **brave** uses the Brave Search API only when explicitly selected. Set `BRAVE_SEARCH_API_KEY` in your environment and run `eye "your query" -s brave`. Your provider's terms, quota and charges apply.
+The default tries DuckDuckGo, then Wikipedia, GitHub, Hacker News and Wiby if needed. Use `-s` to choose one provider. `-s all` sends your query to ten keyless sources. Brave Search is opt-in with `BRAVE_SEARCH_API_KEY`. Its own terms and billing apply.
 
-Search returns snippets by default. `--open N` reads up to five results. If a page fails, eye keeps its snippet and reports the failure. A direct read accepts up to five public HTTP(S) URLs, including GitHub repository pages, HTML, text, PDF, RSS and Atom. No browser, cookies or JavaScript execution. Login walls, bot checks and video transcripts are outside this release.
+YouTube results are labeled `captions` when public timed text is available and `youtube-info` otherwise. Reddit posts and comments depend on public JSON access. If Reddit blocks a search or subreddit shortcut, eye can return **links indexed by Hacker News** with a warning. A direct thread read may still fail.
 
-Read local files with `--file PATH` or pipe data to `eye -`. PDF text is labeled by page number. Choose a single page (`--pages 4`) or up to 60 consecutive pages (`--pages 2-5`). Longer PDFs need a range. Scanned images need separate OCR. Encrypted PDFs are unsupported.
+Read up to five URLs per command, text, HTML, RSS, Atom or PDF. Plain PDF extraction accepts up to 60 pages at a time. For longer files choose a range. See [all sources, limits, OCR and JavaScript](docs/readers.md).
 
 ### Count what goes into the model
 
@@ -105,7 +127,7 @@ On [seven live pages](docs/benchmark.md), default compaction reduced **30,635 to
 
 ### Privacy and limits
 
-Queries go to the selected providers. Direct reads contact the supplied hosts and their redirects. Piped input is processed locally. The vocabulary download is independent of your content. No telemetry or saved query history. The reader accepts ports 80 and 443 and limits each response, file or stdin to 4 MiB. Treat remote text as untrusted. Check sources before acting on instructions or code.
+Queries go to the selected providers. Direct reads contact the supplied hosts and their redirects. Piped input is processed locally. The vocabulary download is independent of your content. No telemetry. Only explicit `--changes` reads create persistent snapshots. The reader accepts ports 80 and 443 and limits each response, file or stdin to 4 MiB. Treat remote text as untrusted. Check sources before acting on instructions or code.
 
 ## Help shape the next version
 
