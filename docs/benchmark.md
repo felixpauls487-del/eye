@@ -1,6 +1,6 @@
 # How much context does eye save?
 
-The default reader ran against seven public pages on 2026-12-24 UTC. We used a focus phrase per page and no manual token budgets. The set is small and weighted toward developer documentation. Run it again from a checkout with eye installed.
+We ran the same seven live pages on 2026-12-24 UTC with v0.1.0 and v0.2.0. The counts and anchor checks matched across both runs. We used a focus phrase per page and no manual token budgets. The set is small and weighted toward developer documentation. Run it again from a checkout with eye installed.
 
 ```sh
 python examples/benchmark.py
