@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "eye-web-cli"
-version = "0.1.0"
+version = "0.2.0"
 description = "Search the web and read focused excerpts within a token budget."
 requires-python = ">=3.10"
 readme = "README.md"
@@ -12,6 +12,8 @@ license = "MIT"
 dependencies = [
   "beautifulsoup4>=4.12,<5",
   "defusedxml>=0.7,<1",
+  "colorama>=0.4.6,<1; platform_system == 'Windows'",
+  "pypdf>=6.9,<8",
   "tiktoken>=0.8,<1",
   "urllib3>=2.5,<3",
 ]

@@ -1,7 +1,9 @@
 """Turn HTML, feeds and plain text into ordered passages."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
+from textwrap import wrap
 from urllib.parse import urljoin, urlsplit
 from xml.etree.ElementTree import ParseError
 
@@ -9,7 +11,8 @@ from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
-from .net import EyeError, Response, check_url, get
+from .net import LIMIT, EyeError, Response, check_url, decode, get
+from .pdf import extract_pdf
 
 CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
 
@@ -24,6 +27,27 @@ class Document:
     url: str
     source: str
     blocks: list[str]
+    links: list[tuple[str, str]] = field(default_factory=list, repr=False)
+
+
+def article_links(main, base):
+    """Keep readable, distinct HTTP(S) destinations in article order."""
+    seen = {base.split("#")[0]}
+    for anchor in main.select("a[href]"):
+        title = clean(anchor.get_text(" ", strip=True))
+        if not title:
+            continue
+        try:
+            link = urljoin(base, anchor["href"])
+            check_url(link)
+        except (ValueError, EyeError):
+            continue
+        dest = link.split("#")[0]
+        if dest not in seen:
+            seen.add(dest)
+            yield title, link
+            if len(seen) > 500:
+                break
 
 
 def feed(xml, url):
@@ -82,6 +106,9 @@ def html_page(response):
     articles = main.select("article")
     if len(articles) == 1 and len(articles[0].get_text(strip=True)) > 80:
         main = articles[0]
+    for tag in main.select("br"):
+        if not tag.find_parent("pre"):
+            tag.replace_with(" ")
     blocks = []
     selector = "h1,h2,h3,h4,h5,h6,p,pre,li,dt,dd,tr,blockquote,figcaption"
     for tag in main.select(selector):
@@ -99,17 +126,38 @@ def html_page(response):
                 blocks.append(block)
     if not blocks:
         blocks = [clean(main.get_text(" ", strip=True))]
-    return Document(name or response.url, response.url, "page", blocks)
+    return Document(
+        name or response.url, response.url, "page", blocks, list(article_links(main, response.url))
+    )
 
 
-def parse(response: Response):
+def parse(response: Response, pages=None):
     text = response.text
+    if isinstance(text, bytes):
+        title, paragraphs = extract_pdf(text, pages)
+        blocks = [
+            f"[p.{n}] {part}"
+            for n, p in paragraphs
+            for part in wrap(clean(p), width=480, break_on_hyphens=False)
+        ]
+        if not blocks:
+            raise EyeError("No PDF text found")
+        name = clean(str(title)) if title else clean(response.url.split("?")[0].split("/")[-1])
+        return Document(name or "PDF", response.url, "pdf", blocks)
+    if pages:
+        raise EyeError("--pages only applies to PDFs")
     if ("xml" in response.mime and "html" not in response.mime) or re.match(
         r"\s*(<\?xml[^>]*>\s*)?<(rss|feed|rdf:RDF)\b", text, re.I
     ):
         items = list(feed(text, response.url))
         blocks = [f"{d.title}  {d.url}\n{d.blocks[0]}".strip() for d in items]
-        doc = Document(f"Feed · {urlsplit(response.url).hostname}", response.url, "feed", blocks)
+        doc = Document(
+            f"Feed · {urlsplit(response.url).hostname or 'local'}",
+            response.url,
+            "feed",
+            blocks,
+            [(d.title, d.url) for d in items],
+        )
     elif "html" in response.mime or re.match(
         r"\s*<(!doctype html|html|body|main|article|h1|p)\b", text, re.I
     ):
@@ -126,5 +174,31 @@ def parse(response: Response):
     return doc
 
 
-def read(url):
-    return parse(get(url))
+def read(url, pages=None):
+    return parse(get(url, allow_pdf=True), pages)
+
+
+def read_input(stream, name="stdin", pages=None):
+    data = stream.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        raise EyeError("Input exceeds 4 MiB")
+    if data.startswith(b"%PDF-") or name.lower().endswith(".pdf"):
+        return parse(Response(name, data, "application/pdf"), pages)
+    if b"\x00" in data[:8192]:
+        raise EyeError("Expected UTF-8 text, HTML, a feed or a text PDF")
+    mime = "text/html" if name.lower().endswith((".html", ".htm")) else "text/plain"
+    return parse(Response(name, decode(data), mime), pages)
+
+
+def read_file(filename, pages=None):
+    path = Path(filename)
+    try:
+        if not path.is_file():
+            raise EyeError("Expected a local file. Check the path after --file")
+        with path.open("rb") as stream:
+            doc = read_input(stream, clean(path.name), pages)
+    except (ValueError, OSError) as exc:
+        raise EyeError(f"Cannot read local file ({type(exc).__name__})") from exc
+    if doc.title == "stdin":
+        doc.title = clean(path.name)
+    return doc

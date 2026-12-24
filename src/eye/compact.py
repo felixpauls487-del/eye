@@ -4,13 +4,21 @@ import math
 import re
 from collections import Counter
 from functools import lru_cache
+from typing import NamedTuple
 from urllib.parse import unquote
 
 import tiktoken
 
 from .net import EyeError
+from .read import Document
 
 WORD = re.compile(r"\w+", re.UNICODE)
+
+
+class Report(NamedTuple):
+    text: str
+    docs: list[Document]
+    stats: dict
 
 
 @lru_cache(maxsize=1)
@@ -91,6 +99,29 @@ def ranked(blocks, focus):
     return sorted(scores, key=lambda x: (-x[0], x[1]))
 
 
+def window(piece, target, remaining):
+    """Fit a long match without dropping PDF references or breaking code fences."""
+    prefix = suffix = ""
+    if piece.startswith("~~~\n") and piece.endswith("\n~~~"):
+        prefix, piece, suffix = "~~~\n", piece[4:-4], "\n~~~"
+    elif marker := re.match(r"\[p\.\d+\] ", piece):
+        prefix = marker[0]
+        piece = piece[len(prefix) :]
+    size = remaining - tokens(prefix + suffix) - 5
+    if size < 3:
+        return ""
+    match = next((m for m in WORD.finditer(piece) if m[0].casefold() in target), None)
+    offset = tokens(piece[: match.start()]) if match else 0
+    ids = encoding().encode_ordinary(piece)
+    start = max(0, min(offset - size // 3, len(ids) - size))
+    fragment = encoding().decode(ids[start : start + size], errors="ignore").strip()
+    if not fragment:
+        return ""
+    left = "… " if start else ""
+    right = " …" if start + size < len(ids) else ""
+    return prefix + left + fragment + right + suffix
+
+
 def excerpt(doc, index, limit, focus):
     original = full(doc, index)
     if tokens(original) <= limit and len(set(doc.blocks)) == len(doc.blocks):
@@ -109,15 +140,10 @@ def excerpt(doc, index, limit, focus):
             chosen.append((i, piece))
             remaining -= len(ids) + 1
         elif not chosen and remaining >= 8:
-            # If a paragraph is too long, keep a window near the first match.
-            match = next((m for m in WORD.finditer(piece) if m[0].casefold() in target), None)
-            offset = tokens(piece[: match.start()]) if match else 0
-            start = max(0, min(offset - remaining // 3, len(ids) - remaining + 4))
-            fragment = (
-                encoding().decode(ids[start : start + remaining - 4], errors="ignore").strip()
-            )
-            chosen.append((i, ("… " if start else "") + fragment + " …"))
-            break
+            fragment = window(piece, target, remaining)
+            if fragment:
+                chosen.append((i, fragment))
+                break
     while chosen:
         result = "\n".join([label, *(s for _, s in sorted(chosen))])
         if tokens(result) <= limit:
@@ -161,4 +187,4 @@ def render(docs, focus="", budget=None, unlimited=False):
         "budget": budget,
         "omitted_sources": len(docs) - len(used),
     }
-    return text, used, stats
+    return Report(text, used, stats)

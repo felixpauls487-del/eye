@@ -6,7 +6,7 @@ import sys
 import pytest
 import tiktoken
 
-from eye import cli, net, search
+from eye import engine, net, search
 from eye.compact import render
 from eye.net import EyeError, Response
 from eye.read import Document, parse
@@ -153,12 +153,12 @@ def test_brave(monkeypatch):
 def test_open_failure_keeps_snippet(monkeypatch):
     doc = Document("Test", "https://example.org", "web", ["body"])
 
-    def fail(url):
+    def fail(url, pages):
         raise EyeError("offline")
 
-    monkeypatch.setattr(cli, "read", fail)
-    docs, notes = cli.fetch_pages([doc.url], [doc])
-    assert docs == [doc] and "kept search snippet" in notes[0]
+    monkeypatch.setattr(engine, "read", fail)
+    view = engine.fetch_pages([doc.url], [doc])
+    assert view.docs == [doc] and "kept search snippet" in view.warnings[0]
 
 
 @pytest.mark.parametrize(

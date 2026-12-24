@@ -3,6 +3,7 @@
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
+from html import unescape
 from itertools import zip_longest
 from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
 
@@ -10,8 +11,6 @@ from bs4 import BeautifulSoup
 
 from .net import EyeError, check_url, get
 from .read import Document, clean
-
-PROVIDERS = ("auto", "web", "wiki", "github", "hn", "all", "brave")
 
 
 def web(query, limit):
@@ -65,6 +64,31 @@ def wiki(query, limit):
         yield item["title"], url, item.get("excerpt", "")
 
 
+def stack(query, limit):
+    params = {"site": "stackoverflow", "q": query, "sort": "relevance", "pagesize": limit}
+    data = get("https://api.stackexchange.com/2.3/search/advanced?" + urlencode(params)).json()
+    for item in data["items"]:
+        detail = f"{item['score']} votes · {item['answer_count']} answers"
+        if item.get("is_answered"):
+            detail += " · answered"
+        yield unescape(item["title"]), item["link"], detail
+
+
+def papers(query, limit):
+    params = {
+        "query.bibliographic": query,
+        "rows": limit,
+        "select": "title,URL,published,container-title",
+    }
+    data = get("https://api.crossref.org/works?" + urlencode(params)).json()
+    for item in data["message"]["items"]:
+        if not item.get("title") or not item.get("URL"):
+            continue
+        publication = (item.get("container-title") or [""])[0]
+        year = item.get("published", {}).get("date-parts", [[""]])[0][0]
+        yield item["title"][0], item["URL"], f"{year} · {publication}".strip(" ·")
+
+
 def brave(query, limit):
     key = os.environ.get("BRAVE_SEARCH_API_KEY")
     if not key:
@@ -83,8 +107,12 @@ def plain(s):
     return clean(s)
 
 
+FREE = {"web": web, "wiki": wiki, "github": github, "hn": hn, "stack": stack, "papers": papers}
+PROVIDERS = ("auto", *FREE, "all", "brave")
+
+
 def collect(name, query, limit):
-    provider = {"web": web, "github": github, "hn": hn, "wiki": wiki, "brave": brave}[name]
+    provider = brave if name == "brave" else FREE[name]
     docs = []
     try:
         for title, url, body in provider(query, limit):
@@ -108,15 +136,19 @@ def search(query, source, limit):
         docs, note = collect("web", query, limit)
         if docs:
             return docs, notes
-        notes.append(note + "; trying Wikipedia, GitHub and Hacker News")
+        notes.append(note + ". Using Wikipedia, GitHub and Hacker News")
         names = ["wiki", "github", "hn"]
     elif source == "all":
-        names = ["web", "wiki", "github", "hn"]
+        names = list(FREE)
     else:
         names = [source]
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=len(names)) as pool:
         results = list(pool.map(lambda n: collect(n, query, limit), names))
-    notes.extend(note for _, note in results if note)
+    notes.extend(
+        note
+        for _, note in results
+        if note and not (note.endswith(": no results") and any(items for items, _ in results))
+    )
     seen = set()
     docs = []
     for row in zip_longest(*(items for items, _ in results)):

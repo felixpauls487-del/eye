@@ -1,179 +1,164 @@
-"""The eye command line."""
+"""Argument parsing and routing. Both interfaces share the same reader."""
 
 import argparse
 import json
-import re
 import sys
-from concurrent.futures import ThreadPoolExecutor
-from importlib.metadata import version
-from importlib.resources import files
 
-from .compact import render
-from .net import LIMIT, EyeError, Response
-from .read import clean, parse, read
-from .search import PROVIDERS, search
+from . import __version__, engine
+from .engine import View
+from .net import EyeError
+from .pdf import page_range
+from .read import clean, read_file, read_input
+from .search import PROVIDERS
+from .terminal import Terminal
 
 
 def parser():
     p = argparse.ArgumentParser(
         prog="eye",
-        description="Search the web. Read only what fits.",
+        allow_abbrev=False,
+        usage="eye [QUERY | URL ... | gh:OWNER/REPO | -] [options]",
+        description="Search, read and fit sources into a token budget.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""Examples:
-  eye "sqlite full text search"
-  eye "structured concurrency" --open 2 --budget 600
-  eye https://docs.python.org/3/library/asyncio-task.html -f cancellation -b 240
-  eye gh:rtk-ai/rtk -f install --stats
-  eye "vector database" -s github --json
-  cat build.log | eye - -f error -b 300
+        epilog="""Try it
+  eye                                    interactive reader
+  eye -i "sqlite fts5"                   search, then pick a number
+  eye "python asyncio" --open 2 -b 600   read two pages
+  eye gh:rtk-ai/rtk -f install --stats   focus a README
+  eye --file report.pdf --pages 2-5      read selected pages
+  eye --demo --json                      inspect agent output
 
-First run downloads the cl100k_base vocabulary. Web content is untrusted.""",
+First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
     )
-    p.add_argument(
-        "target",
-        nargs="*",
-        metavar="QUERY|URL|-",
-        help="search terms, URLs, gh:owner/repo, or stdin",
-    )
-    p.add_argument(
+    p.add_argument("target", nargs="*", help=argparse.SUPPRESS)
+    search = p.add_argument_group("Search")
+    search.add_argument(
         "-s",
         "--source",
         choices=PROVIDERS,
         default="auto",
-        help="search provider (default: web with free fallbacks)",
+        metavar="NAME",
+        help=" • ".join(PROVIDERS),
     )
-    p.add_argument("-n", "--limit", type=int, default=5, help="search results (1–10, default 5)")
-    p.add_argument("--open", type=int, metavar="N", help="read the first N search results (1–5)")
-    p.add_argument("-f", "--focus", default="", help="prefer passages matching these terms")
-    group = p.add_mutually_exclusive_group()
-    group.add_argument("-b", "--budget", type=int, help="maximum tokens for the total cited text")
-    group.add_argument("--full", action="store_true", help="show all extracted text")
-    p.add_argument("--stats", action="store_true", help="print measured savings to stderr")
-    p.add_argument(
-        "--json", action="store_true", help="return text, sources, warnings and stats as JSON"
+    search.add_argument(
+        "-n", "--limit", type=int, default=5, metavar="N", help="results or links (1–10, default 5)"
     )
-    p.add_argument("--demo", action="store_true", help="try a bundled article about offline maps")
-    p.add_argument("-V", "--version", action="version", version="eye " + version("eye-web-cli"))
+    search.add_argument("--open", type=int, metavar="N", help="read the first N search hits (1–5)")
+    read = p.add_argument_group("Read")
+    read.add_argument("--file", metavar="PATH", help="local text, HTML, feed or PDF")
+    read.add_argument("--pages", metavar="A-B", help="PDF page or inclusive range, e.g. 2-5")
+    read.add_argument("--links", action="store_true", help="list article or feed links")
+    read.add_argument(
+        "-f", "--focus", default="", metavar="WORDS", help="prioritize matching passages or links"
+    )
+    budget = read.add_mutually_exclusive_group()
+    budget.add_argument(
+        "-b", "--budget", type=int, metavar="N", help="maximum tokens including citations"
+    )
+    budget.add_argument("--full", action="store_true", help="show all extracted text")
+    out = p.add_argument_group("Output")
+    mode = out.add_mutually_exclusive_group()
+    mode.add_argument(
+        "-i", "--interactive", action="store_true", help="stay in the terminal reader"
+    )
+    mode.add_argument(
+        "--json", action="store_true", help="text, sources, warnings and stats as JSON"
+    )
+    out.add_argument("--plain", action="store_true", help="skip terminal styling")
+    out.add_argument("--stats", action="store_true", help="measure token savings on stderr")
+    p.add_argument("--demo", action="store_true", help="read a bundled sample")
+    p.add_argument("-V", "--version", action="version", version=f"eye {__version__}")
     return p
 
 
-def expand(value):
-    if value.startswith("gh:"):
-        if not re.fullmatch(r"gh:[\w.-]+/[\w.-]+", value):
-            raise EyeError("Use gh:owner/repository")
-        return "https://github.com/" + value[3:]
-    return value
-
-
-def fetch_pages(urls, results=None):
-    notes = []
-    docs = []
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        tasks = [pool.submit(read, url) for url in urls]
-        for i, task in enumerate(tasks):
-            try:
-                docs.append(task.result())
-            except EyeError as exc:
-                note = f"source {i + 1}: {exc}"
-                if results:
-                    docs.append(results[i])
-                    note += "; kept search snippet"
-                notes.append(note)
-    if not docs:
-        raise EyeError(" | ".join(notes))
-    return docs, notes
-
-
-def gather(args):
-    items = args.target
-    if args.demo:
-        if items or args.open or args.source != "auto":
-            raise EyeError("Use --demo without a URL or search query")
-        html = files("eye").joinpath("demo.html").read_text(encoding="utf-8")
-        return [parse(Response("demo://maps", html, "text/html"))], [], args.focus or "offline"
-    if "-" in items:
-        if len(items) != 1 or args.open or args.source != "auto":
-            raise EyeError("Use eye - on its own with formatting options")
-        data = sys.stdin.buffer.read(LIMIT + 1)
-        if len(data) > LIMIT:
-            raise EyeError("Input exceeds 4 MiB")
-        return (
-            [parse(Response("stdin", data.decode("utf-8-sig", "replace"), "text/plain"))],
-            [],
-            args.focus,
-        )
-    if any("://" in x or x.startswith("gh:") for x in items):
-        if (
-            args.open
-            or args.source != "auto"
-            or len(items) > 5
-            or not all(x.startswith(("https://", "http://", "gh:")) for x in items)
-        ):
-            raise EyeError("Pass up to 5 HTTP(S) URLs or gh:owner/repo. Use --focus for terms")
-        docs, notes = fetch_pages([expand(x) for x in items])
-        return docs, notes, args.focus
-    query = " ".join(items).strip()
-    if not query:
-        raise EyeError("Enter a search query")
-    docs, notes = search(query, args.source, args.limit)
-    if args.open:
-        results = docs[: args.open]
-        docs, failures = fetch_pages([d.url for d in results], results)
-        notes.extend(failures)
-    return docs, notes, args.focus or query
-
-
-def run(args):
+def validate(args):
     if not 1 <= args.limit <= 10 or (
-        args.open is not None and not 1 <= args.open <= min(args.limit, 5)
+        args.open is not None and not 1 <= args.open <= min(5, args.limit)
     ):
         raise EyeError("Use --limit 1–10 and --open 1–5 (at most --limit)")
     if args.budget is not None and args.budget < 1:
         raise EyeError("Budget must be positive")
-    docs, notes, focus = gather(args)
-    budget = 42 if args.demo and args.budget is None else args.budget
-    text, used, stats = render(docs, focus, budget, args.full)
-    if stats["omitted_sources"]:
-        notes.append(f"{stats['omitted_sources']} source(s) omitted to fit budget")
-    if args.json:
-        sources = [
-            {"id": i, "title": d.title, "url": d.url, "source": d.source}
-            for i, d in enumerate(used, 1)
-        ]
-        print(
-            json.dumps(
-                dict(text=text, sources=sources, stats=stats, warnings=notes), ensure_ascii=False
-            )
-        )
+    if args.demo and (args.file is not None or args.target or args.pages or args.links):
+        raise EyeError("Use --demo on its own with formatting options")
+    if args.file is not None and args.target:
+        raise EyeError("Use --file PATH without a search query")
+    if "-" in args.target and args.target != ["-"]:
+        raise EyeError("Use eye - on its own with formatting options")
+    direct = (
+        args.file is not None
+        or args.demo
+        or args.target == ["-"]
+        or any("://" in item or item.startswith("gh:") for item in args.target)
+    )
+    if direct and (args.open or args.source != "auto"):
+        raise EyeError("--open and --source apply to searches only")
+    if args.links and not (direct or args.open):
+        raise EyeError("Use --links with a page, feed, or --open N")
+
+
+def gather(args):
+    pages = page_range(args.pages) if args.pages is not None else None
+    if args.demo:
+        return engine.demo(args.focus)
+    if args.file is not None:
+        view = View([read_file(args.file, pages)], args.focus)
+    elif args.target == ["-"]:
+        view = View([read_input(sys.stdin.buffer, pages=pages)], args.focus)
     else:
-        sys.stdout.write(text)
-        for note in notes:
-            print("eye: " + clean(note), file=sys.stderr)
-    if args.stats:
-        print(
-            f"eye · {stats['before']:,} → {stats['after']:,} tokens · "
-            f"{stats['saved_pct']:.1f}% saved · cl100k_base",
-            file=sys.stderr,
+        view = engine.lookup(
+            args.target,
+            source=args.source,
+            limit=args.limit,
+            count=args.open,
+            focus=args.focus,
+            pages=pages,
         )
+    return view.links(args.limit, args.focus) if args.links else view
+
+
+def run(args, ui, p):
+    validate(args)
+    terminal = sys.stdin.isatty() and sys.stdout.isatty()
+    empty = not args.target and not args.demo and args.file is None
+    interactive = args.interactive or (empty and terminal and not args.json)
+    if interactive and (not terminal or args.target == ["-"]):
+        raise EyeError("Interactive mode needs a terminal for both input and output")
+    if empty and (args.open or args.pages or args.focus):
+        raise EyeError("Enter a search query, URL or --file PATH")
+    if empty and not interactive:
+        if args.json:
+            raise EyeError("Enter a query or use --demo")
+        p.print_help()
+        return
+    view = None
+    if not empty:
+        with ui.working("Reading sources"):
+            view = gather(args)
+    if interactive:
+        from .shell import Session, interact
+
+        interact(ui, Session(args.source, args.limit, args.budget, args.full), view)
+    else:
+        ui.show(view, view.report(args.budget, args.full), as_json=args.json, stats=args.stats)
 
 
 def main(argv=None):
-    for stream in [sys.stdout, sys.stderr]:
+    for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", newline="\n")
     p = parser()
     args = p.parse_args(argv)
-    if not args.target and not args.demo:
-        p.print_help()
-        return 0
+    ui = Terminal(args.plain or args.json)
     try:
-        run(args)
+        run(args, ui, p)
     except EyeError as exc:
         if args.json:
             print(json.dumps({"error": clean(str(exc))}, ensure_ascii=False))
         else:
-            print("eye: " + clean(str(exc)), file=sys.stderr)
+            ui.message(str(exc), error=True)
         return 1
-    except (BrokenPipeError, KeyboardInterrupt):
+    except BrokenPipeError:
+        return 0
+    except KeyboardInterrupt:
         return 130
     return 0

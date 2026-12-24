@@ -1,0 +1,185 @@
+"""Small in-memory reader. Commands are interpreted locally, never by a shell."""
+
+import re
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from . import engine
+from .compact import Report
+from .engine import View
+from .net import EyeError
+from .read import read_file
+from .search import PROVIDERS
+from .terminal import DIM
+
+HELP = """  Enter search terms, a URL, or gh:owner/repo.
+  2  or  1 3       Read numbered results together
+  /back            Return to the previous view
+  /links [words]   List links from the current article
+  /focus [words]   Reselect passages, or clear focus
+  /budget 300      Set total tokens (or /budget auto)
+  /full            Toggle full extracted text
+  /source wiki     Set the search provider
+  /file PATH       Read local text, HTML or PDF
+  /save PATH       Save this excerpt to a new .txt or .md file
+  /demo            Try the bundled article
+  /quit            End this session
+  Providers  """ + "  ".join(PROVIDERS)
+
+
+@dataclass
+class Screen:
+    view: View
+    report: Report
+
+
+class Session:
+    def __init__(self, source="auto", limit=5, budget=None, full=False):
+        self.source = source
+        self.limit = limit
+        self.budget = budget
+        self.full = full
+        self.current: Screen | None = None
+        self.history: list[View] = []
+
+    def display(self, view, *, push=True):
+        report = view.report(self.budget, self.full)
+        if push and self.current:
+            self.history = (self.history + [self.current.view])[-5:]
+        self.current = Screen(view, report)
+
+    def choose(self, line):
+        if not self.current:
+            raise EyeError("Run a search before choosing a result")
+        docs = self.current.report.docs
+        ids = list(dict.fromkeys(int(i) for i in line.split()))
+        if len(ids) > 5 or not all(1 <= i <= len(docs) for i in ids):
+            raise EyeError(f"Choose up to five numbers from 1 to {len(docs)}")
+        selected = [docs[i - 1] for i in ids]
+        if any(d.source in {"page", "text", "pdf", "feed"} for d in selected):
+            raise EyeError("Use /links to browse this page or /back for results")
+        self.display(engine.open_results(selected, self.current.view.focus))
+
+    def save(self, name):
+        if not self.current:
+            raise EyeError("Nothing to save yet")
+        path = Path(name.strip('"'))
+        if path.suffix.lower() not in {".txt", ".md"}:
+            raise EyeError("Use /save notes.txt or /save notes.md")
+        try:
+            with path.open("x", encoding="utf-8", newline="\n") as file:
+                file.write(self.current.report.text)
+        except FileExistsError as exc:
+            raise EyeError("File exists. Choose a new name") from exc
+        except (OSError, ValueError) as exc:
+            raise EyeError(f"Could not save file ({type(exc).__name__})") from exc
+
+    def command(self, line):
+        cmd, _, arg = line.partition(" ")
+        arg = arg.strip()
+        if cmd == "/source":
+            if arg not in PROVIDERS:
+                raise EyeError("Choose a source from " + "  ".join(PROVIDERS))
+            self.source = arg
+            return False
+        if cmd == "/file":
+            self.display(View([read_file(arg.strip('"'))]))
+        elif cmd == "/demo":
+            self.display(engine.demo())
+        elif cmd == "/back":
+            if not self.history:
+                raise EyeError("No previous view")
+            self.display(self.history[-1], push=False)
+            self.history.pop()
+        elif cmd in ("/budget", "/full"):
+            old = self.budget, self.full
+            if cmd == "/full":
+                self.full = not self.full
+            else:
+                if arg != "auto" and not re.fullmatch(r"[1-9]\d{0,8}", arg):
+                    raise EyeError("Use /budget 300 or /budget auto")
+                self.budget = None if arg == "auto" else int(arg)
+                self.full = False
+            if not self.current:
+                return False
+            try:
+                self.display(self.current.view, push=False)
+            except EyeError:
+                self.budget, self.full = old
+                raise
+        elif cmd in ("/focus", "/links"):
+            if not self.current:
+                raise EyeError("Read a page first")
+            view = self.current.view
+            if cmd == "/links":
+                self.display(view.links(self.limit, arg))
+            else:
+                self.display(replace(view, focus=arg), push=False)
+        else:
+            raise EyeError("Unknown command. Type /help")
+        return True
+
+    def submit(self, line):
+        if line.startswith("/"):
+            return self.command(line)
+        if self.current and re.fullmatch(r"\d{1,2}(?:\s+\d{1,2})*", line):
+            self.choose(line)
+        else:
+            items = line.split() if line.startswith(("http://", "https://", "gh:")) else [line]
+            self.display(engine.lookup(items, source=self.source, limit=self.limit))
+        return True
+
+
+def interact(ui, session, initial=None):
+    if initial is None:
+        ui.welcome()
+    else:
+        session.display(initial)
+        show_screen(ui, session)
+    while True:
+        try:
+            line = ui.prompt(session.source)
+            if line in {"/quit", "/exit", ":q"}:
+                break
+            if not line:
+                continue
+            if line in {"/help", "?"}:
+                print(HELP)
+                continue
+            if line.partition(" ")[0] == "/save":
+                filename = line.partition(" ")[2].strip()
+                session.save(filename)
+                ui.message(f"Saved {filename}")
+                continue
+            with ui.working(
+                "Reading"
+                if line.startswith(("/", "http", "gh:")) or line[:1].isdigit()
+                else "Searching"
+            ):
+                changed = session.submit(line)
+            if changed:
+                show_screen(ui, session)
+            else:
+                ui.message(
+                    f"Source {session.source} · budget {session.budget or 'auto'} · {'full' if session.full else 'compact'}"
+                )
+        except EyeError as exc:
+            ui.message(str(exc), error=True)
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+
+
+def show_screen(ui, session):
+    screen = session.current
+    print()
+    ui.show(screen.view, screen.report, stats=True)
+    can_open = screen.report.docs[0].source in (*PROVIDERS, "link")
+    hint = (
+        "1 open" if can_open else "/links" if any(d.links for d in screen.report.docs) else "/full"
+    )
+    back = "  ·  /back" if session.history else ""
+    tips = [hint + back, "/focus", "/budget", "/save", "/help"]
+    while len("  ·  ".join(tips)) > ui.width and len(tips) > 2:
+        tips.pop(-2)
+    print(ui.ink("  ·  ".join(tips), DIM))

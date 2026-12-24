@@ -1,0 +1,125 @@
+import io
+import json
+
+import pytest
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+from eye import engine, search
+from eye.compact import render
+from eye.net import EyeError, Response
+from eye.pdf import page_range
+from eye.read import Document, parse, read_file, read_input
+
+
+def make_pdf(*texts):
+    """Tiny in-memory fixture with a single font and no external files."""
+    writer = PdfWriter()
+    for text in texts:
+        page = writer.add_blank_page(width=300, height=300)
+        font = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
+        stream = DecodedStreamObject()
+        stream.set_data(f"BT /F1 11 Tf 40 100 Td ({text}) Tj ET".encode())
+        page[NameObject("/Contents")] = stream
+    buf = io.BytesIO()
+    writer.write(buf)
+    buf.seek(0)
+    return buf
+
+
+def test_pdf_selection_and_attribution():
+    doc = read_input(make_pdf("Alpha", "Beta", "Charlie"), pages=page_range("2-3"))
+    assert doc.source == "pdf"
+    assert doc.blocks == ["[p.2] Beta", "[p.3] Charlie"]
+    assert page_range("2") == (2, 2)
+
+
+@pytest.mark.parametrize("pages", ["-", "1-", "abc", "5-2", "0", "1-61", "1-2-3"])
+def test_invalid_pages(pages):
+    with pytest.raises(EyeError):
+        page_range(pages)
+
+
+def test_pdf_errors():
+    with pytest.raises(EyeError, match="OCR"):
+        read_input(make_pdf(""))
+    with pytest.raises(EyeError, match="PDF has 1"):
+        read_input(make_pdf("Hello"), pages=(2, 2))
+    with pytest.raises(EyeError, match="only applies"):
+        read_input(io.BytesIO(b"text"), pages=(1, 1))
+
+
+@pytest.mark.parametrize("prefix,suffix", [("[p.17] ", ""), ("~~~\n", "\n~~~")])
+def test_window_keeps_markers(prefix, suffix):
+    doc = Document(
+        "T", "stdin", "text", [prefix + "before " * 30 + "key " + "after " * 30 + suffix]
+    )
+    report = render([doc], "key", 35)
+    assert report.stats["after"] <= 35
+    assert prefix in report.text and "key" in report.text
+    assert report.text.endswith(suffix + "\n")
+
+
+def test_local_file(tmp_path):
+    local = tmp_path / "записи.txt"
+    local.write_text("Только локально", encoding="utf-8")
+    doc = read_file(local)
+    assert doc.blocks == ["Только локально"]
+    assert doc.url == local.name
+    with pytest.raises(EyeError, match="local file"):
+        read_file(tmp_path)
+    with pytest.raises(EyeError, match="Expected UTF-8"):
+        read_input(io.BytesIO(b"\x00bin\x00"))
+
+
+def test_links():
+    html = """<nav><a href="/skip">Nav</a></nav><main>
+    <a href="#toc">Here</a><a href="/help">Help</a>
+    <a href="/help#more">Help again</a>
+    <a href="/api#read">API reference</a>
+    <a href="javascript:void(0)">Skip</a></main>"""
+    doc = parse(Response("https://example.org/page", html, "text/html"))
+    view = engine.View([doc])
+    assert len(view.links(5).docs) == 2
+    result = view.links(1, "api").report()
+    assert result.docs[0].url == "https://example.org/api#read"
+    assert "API reference" in result.text
+
+
+@pytest.mark.parametrize("query", ["C:\\Users\\me\\book.pdf", "./book.pdf", "/tmp/book.pdf"])
+def test_paths_never_reach_search(monkeypatch, query):
+    monkeypatch.setattr(engine, "search", lambda *a: pytest.fail("unexpected search"))
+    with pytest.raises(EyeError, match="--file"):
+        engine.lookup([query])
+
+
+def test_stack_and_papers(monkeypatch):
+    def fake(url):
+        if "stackexchange" in url:
+            items = [
+                dict(title="A &amp; B", link="https://example.org/stack", score=3, answer_count=2)
+            ]
+            data = {"items": items}
+        else:
+            items = [
+                {
+                    "title": ["Reading"],
+                    "URL": "https://doi.org/example",
+                    "published": {"date-parts": [[2024]]},
+                }
+            ]
+            data = {"message": {"items": items}}
+        return Response(url, json.dumps(data), "application/json")
+
+    monkeypatch.setattr(search, "get", fake)
+    assert search.search("x", "stack", 1)[0][0].title == "A & B"
+    assert search.search("x", "papers", 1)[0][0].blocks == ["2024"]
