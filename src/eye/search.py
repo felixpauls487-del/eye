@@ -1,0 +1,131 @@
+"""Keyless search with explicit source attribution and bounded fan-out."""
+
+import os
+import re
+from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
+from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
+
+from bs4 import BeautifulSoup
+
+from .net import EyeError, check_url, get
+from .read import Document, clean
+
+PROVIDERS = ("auto", "web", "wiki", "github", "hn", "all", "brave")
+
+
+def web(query, limit):
+    html = get("https://html.duckduckgo.com/html/?" + urlencode({"q": query})).text
+    soup = BeautifulSoup(html, "html.parser")
+    for result in soup.select(".result"):
+        link = result.select_one("a.result__a[href]")
+        if not link:
+            continue
+        url = urljoin("https://duckduckgo.com/", link["href"])
+        if urlsplit(url).hostname in ("duckduckgo.com", "html.duckduckgo.com"):
+            url = parse_qs(urlsplit(url).query).get("uddg", [""])[0]
+        snippet = result.select_one(".result__snippet")
+        yield link.get_text(), url, snippet.get_text() if snippet else ""
+
+
+def github(query, limit):
+    data = get(
+        "https://api.github.com/search/repositories?" + urlencode({"q": query, "per_page": limit})
+    ).json()
+    for item in data["items"]:
+        yield (
+            item["full_name"],
+            item["html_url"],
+            f"★ {item['stargazers_count']} · {item['description'] or ''}",
+        )
+
+
+def hn(query, limit):
+    data = get(
+        "https://hn.algolia.com/api/v1/search?"
+        + urlencode({"query": query, "tags": "story", "hitsPerPage": limit})
+    ).json()
+    for item in data["hits"]:
+        discussion = "https://news.ycombinator.com/item?id=" + item["objectID"]
+        yield (
+            item["title"],
+            item.get("url") or discussion,
+            f"{item['points']} points · {discussion}",
+        )
+
+
+def wiki(query, limit):
+    lang = "ru" if re.search("[а-яё]", query, re.I) else "en"
+    data = get(
+        f"https://api.wikimedia.org/core/v1/wikipedia/{lang}/search/page?"
+        + urlencode({"q": query, "limit": limit})
+    ).json()
+    for item in data["pages"]:
+        url = f"https://{lang}.wikipedia.org/wiki/" + quote(item["key"])
+        yield item["title"], url, item.get("excerpt", "")
+
+
+def brave(query, limit):
+    key = os.environ.get("BRAVE_SEARCH_API_KEY")
+    if not key:
+        raise EyeError("Set BRAVE_SEARCH_API_KEY or choose --source auto")
+    data = get(
+        "https://api.search.brave.com/res/v1/web/search?" + urlencode({"q": query, "count": limit}),
+        api_key=key,
+    ).json()
+    for item in data["web"]["results"]:
+        yield item["title"], item["url"], item.get("description", "")
+
+
+def plain(s):
+    if "<" in s:
+        s = BeautifulSoup(s, "html.parser").get_text(" ")
+    return clean(s)
+
+
+def collect(name, query, limit):
+    provider = {"web": web, "github": github, "hn": hn, "wiki": wiki, "brave": brave}[name]
+    docs = []
+    try:
+        for title, url, body in provider(query, limit):
+            try:
+                check_url(url)
+            except EyeError:
+                continue
+            docs.append(Document(plain(title or url), url, name, [plain(body or "")]))
+            if len(docs) >= limit:
+                break
+    except EyeError as exc:
+        return [], f"{name}: {exc}"
+    except (KeyError, ValueError, TypeError, AttributeError, IndexError):
+        return [], f"{name}: invalid provider response"
+    return docs, "" if docs else f"{name}: no results"
+
+
+def search(query, source, limit):
+    notes = []
+    if source == "auto":
+        docs, note = collect("web", query, limit)
+        if docs:
+            return docs, notes
+        notes.append(note + "; trying Wikipedia, GitHub and Hacker News")
+        names = ["wiki", "github", "hn"]
+    elif source == "all":
+        names = ["web", "wiki", "github", "hn"]
+    else:
+        names = [source]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda n: collect(n, query, limit), names))
+    notes.extend(note for _, note in results if note)
+    seen = set()
+    docs = []
+    for row in zip_longest(*(items for items, _ in results)):
+        for doc in row:
+            if doc:
+                key = doc.url.split("#")[0].rstrip("/")
+                if key not in seen:
+                    docs.append(doc)
+                    seen.add(key)
+    if not docs:
+        raise EyeError(" | ".join(notes))
+    return docs[:limit], notes
