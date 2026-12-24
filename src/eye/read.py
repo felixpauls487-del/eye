@@ -28,6 +28,7 @@ class Document:
     source: str
     blocks: list[str]
     links: list[tuple[str, str]] = field(default_factory=list, repr=False)
+    notice: str = ""
 
 
 def article_links(main, base):
@@ -175,6 +176,12 @@ def parse(response: Response, pages=None):
 
 
 def read(url, pages=None):
+    from .social import social_page
+
+    if not pages:
+        doc = social_page(url)
+        if doc is not None:
+            return doc
     return parse(get(url, allow_pdf=True), pages)
 
 

@@ -10,7 +10,8 @@ from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 from .net import EyeError, check_url, get
-from .read import Document, clean
+from .read import Document, clean, feed
+from .social import reddit, reddit_host, youtube
 
 
 def web(query, limit):
@@ -89,6 +90,28 @@ def papers(query, limit):
         yield item["title"][0], item["URL"], f"{year} · {publication}".strip(" ·")
 
 
+def wiby(query, limit):
+    data = get("https://www.wiby.me/json/?" + urlencode({"q": query})).json()
+    for item in data:
+        yield item["Title"], item["URL"], item.get("Snippet") or item.get("Description", "")
+
+
+def news(query, limit):
+    params = {"q": query}
+    if re.search("[а-яё]", query, re.I):
+        params.update(hl="ru", gl="RU", ceid="RU:ru")
+    response = get("https://news.google.com/rss/search?" + urlencode(params))
+    for article in feed(response.text, response.url):
+        yield article.title, article.url, "Google News RSS"
+
+
+def reddit_links(query, limit):
+    for title, url, detail in hn("reddit.com " + query, 40):
+        parts = urlsplit(url)
+        if reddit_host(parts.hostname) and "/comments/" in parts.path:
+            yield title, url, "Indexed by Hacker News · " + detail
+
+
 def brave(query, limit):
     key = os.environ.get("BRAVE_SEARCH_API_KEY")
     if not key:
@@ -107,12 +130,23 @@ def plain(s):
     return clean(s)
 
 
-FREE = {"web": web, "wiki": wiki, "github": github, "hn": hn, "stack": stack, "papers": papers}
+FREE = {
+    "web": web,
+    "wiki": wiki,
+    "github": github,
+    "hn": hn,
+    "wiby": wiby,
+    "stack": stack,
+    "papers": papers,
+    "news": news,
+    "youtube": youtube,
+    "reddit": reddit,
+}
 PROVIDERS = ("auto", *FREE, "all", "brave")
 
 
 def collect(name, query, limit):
-    provider = brave if name == "brave" else FREE[name]
+    provider = {**FREE, "brave": brave, "reddit-index": reddit_links}[name]
     docs = []
     try:
         for title, url, body in provider(query, limit):
@@ -124,6 +158,11 @@ def collect(name, query, limit):
             if len(docs) >= limit:
                 break
     except EyeError as exc:
+        if name == "reddit":
+            docs, issue = collect("reddit-index", query, limit)
+            return docs, f"Reddit unavailable ({exc}). " + (
+                issue or "Only Reddit links indexed by Hacker News are shown."
+            )
         return [], f"{name}: {exc}"
     except (KeyError, ValueError, TypeError, AttributeError, IndexError):
         return [], f"{name}: invalid provider response"
@@ -136,8 +175,8 @@ def search(query, source, limit):
         docs, note = collect("web", query, limit)
         if docs:
             return docs, notes
-        notes.append(note + ". Using Wikipedia, GitHub and Hacker News")
-        names = ["wiki", "github", "hn"]
+        notes.append(note + ". Using Wikipedia, GitHub, Hacker News and Wiby")
+        names = ["wiki", "github", "hn", "wiby"]
     elif source == "all":
         names = list(FREE)
     else:

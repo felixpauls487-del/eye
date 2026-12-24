@@ -87,6 +87,8 @@ class Terminal:
             return self.ink(token, BLUE) if token.casefold() in terms else token
 
         def style(line):
+            if report.stats.get("change") == "changed" and line.startswith(("+ ", "− ")):
+                return self.ink(line, MINT if line[0] == "+" else AMBER)
             if line in headings:
                 return headings[line]
             return WORD.sub(highlight, line) if terms else line
@@ -96,6 +98,12 @@ class Terminal:
     def stats(self, data):
         before, after = data["before"], data["after"]
         saved = data["saved_pct"]
+        if saved < 0:
+            print(
+                f"eye · {before:,} → {after:,} tokens · {abs(saved):.1f}% larger than current source",
+                file=sys.stderr,
+            )
+            return
         if self.pretty and sys.stderr.isatty():
             size = min(18, max(0, self.width - 48))
             if before == after:
@@ -124,6 +132,7 @@ class Terminal:
                     ensure_ascii=False,
                 )
             )
+            sys.stdout.flush()
         else:
             sys.stdout.write(self.styled_text(report, view.focus) if self.color else report.text)
             sys.stdout.flush()

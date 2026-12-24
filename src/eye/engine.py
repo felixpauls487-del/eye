@@ -4,11 +4,12 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from importlib.resources import files
+from urllib.parse import urlsplit
 
 from .compact import render, words
 from .net import EyeError, Response
 from .read import Document, parse, read
-from .search import search
+from .search import collect, search
 
 
 @dataclass
@@ -42,7 +43,18 @@ def demo(focus=""):
     return View([parse(Response("demo://maps", html, "text/html"))], focus or "offline")
 
 
+PREFIXES = ("gh:", "yt:", "r:")
+
+
 def expand(value):
+    if value.startswith("yt:"):
+        if not re.fullmatch(r"yt:[\w-]{11}", value, re.ASCII):
+            raise EyeError("Use yt:VIDEO_ID with an 11-character ID")
+        return "https://www.youtube.com/watch?v=" + value[3:]
+    if value.startswith("r:"):
+        if not re.fullmatch(r"r:\w+", value, re.ASCII):
+            raise EyeError("Use r:subreddit")
+        return "https://www.reddit.com/r/" + value[2:] + "/"
     if value.startswith("gh:"):
         if not re.fullmatch(r"gh:[\w.-]+/[\w.-]+", value):
             raise EyeError("Use gh:owner/repository")
@@ -57,7 +69,10 @@ def fetch_pages(urls, results=None, pages=None):
         tasks = [pool.submit(read, url, pages) for url in urls]
         for i, task in enumerate(tasks):
             try:
-                docs.append(task.result())
+                doc = task.result()
+                docs.append(doc)
+                if doc.notice:
+                    notes.append(f"source {i + 1}: {doc.notice}")
             except EyeError as exc:
                 note = f"source {i + 1}: {exc}"
                 if results:
@@ -75,14 +90,44 @@ def open_results(results, focus):
     return view
 
 
+def subreddit(value, limit):
+    url = expand(value)
+    try:
+        doc = read(url)
+        doc.blocks = doc.blocks[:limit]
+        doc.links = doc.links[:limit]
+        return doc
+    except EyeError as exc:
+        name = "r/" + value[2:]
+        entries, _ = collect("reddit-index", name, 10)
+        links = [
+            (doc.title, doc.url)
+            for doc in entries
+            if urlsplit(doc.url).path.lower().startswith("/" + name.lower() + "/")
+        ][:limit]
+        if not links:
+            raise
+        return Document(
+            name,
+            url,
+            "subreddit-index",
+            [f"{title}  {link}" for title, link in links],
+            links,
+            notice=f"{exc}. Only links indexed by Hacker News are shown.",
+        )
+
+
 def lookup(items, *, source="auto", limit=5, count=None, focus="", pages=None):
-    if any("://" in x or x.startswith("gh:") for x in items):
+    if len(items) == 1 and items[0].startswith("r:") and not pages:
+        doc = subreddit(items[0], limit)
+        return View([doc], focus, [doc.notice] if doc.notice else [])
+    if any("://" in x or x.startswith(PREFIXES) for x in items):
         if (
             count
             or len(items) > 5
-            or not all(x.startswith(("https://", "http://", "gh:")) for x in items)
+            or not all(x.startswith(("https://", "http://", *PREFIXES)) for x in items)
         ):
-            raise EyeError("Pass up to 5 URLs or gh:owner/repo. Use --focus for terms")
+            raise EyeError("Pass up to 5 URLs or shortcuts. Use --focus for terms")
         view = fetch_pages([expand(x) for x in dict.fromkeys(items)], pages=pages)
         view.focus = focus
         return view

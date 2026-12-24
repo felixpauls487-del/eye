@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "eye-web-cli"
-version = "0.2.0"
+version = "0.3.0"
 description = "Search the web and read focused excerpts within a token budget."
 requires-python = ">=3.10"
 readme = "README.md"
@@ -26,7 +26,9 @@ Repository = "https://github.com/felixpauls487-del/eye"
 Issues = "https://github.com/felixpauls487-del/eye/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.10"]
+dev = ["pytest>=8", "ruff>=0.10", "mcp>=1.15,<2"]
+render = ["playwright>=1.50,<2"]
+ocr = ["pypdfium2>=4.30,<6", "pillow>=11", "tesserocr>=2.7,<3"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/eye"]

@@ -26,6 +26,9 @@ def parser():
   eye "python asyncio" --open 2 -b 600   read two pages
   eye gh:rtk-ai/rtk -f install --stats   focus a README
   eye --file report.pdf --pages 2-5      read selected pages
+  eye yt:rfscVS0vtbw                     read captions or video details
+  eye r:Python                           browse a public subreddit
+  eye https://example.org --changes      compare with your last read
   eye --demo --json                      inspect agent output
 
 First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
@@ -51,6 +54,18 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
     read.add_argument(
         "-f", "--focus", default="", metavar="WORDS", help="prioritize matching passages or links"
     )
+    read.add_argument(
+        "--changes",
+        action="store_true",
+        help="save one local baseline and show changes on repeat reads",
+    )
+    extra = read.add_mutually_exclusive_group()
+    extra.add_argument(
+        "--ocr", choices=("eng", "rus", "eng+rus"), help="recognize scanned PDF text (ocr extra)"
+    )
+    extra.add_argument(
+        "--render", action="store_true", help="run same-origin page scripts (render extra)"
+    )
     budget = read.add_mutually_exclusive_group()
     budget.add_argument(
         "-b", "--budget", type=int, metavar="N", help="maximum tokens including citations"
@@ -66,6 +81,7 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
     )
     out.add_argument("--plain", action="store_true", help="skip terminal styling")
     out.add_argument("--stats", action="store_true", help="measure token savings on stderr")
+    p.add_argument("--mcp", action="store_true", help="serve read-only agent tools over stdio")
     p.add_argument("--demo", action="store_true", help="read a bundled sample")
     p.add_argument("-V", "--version", action="version", version=f"eye {__version__}")
     return p
@@ -88,8 +104,22 @@ def validate(args):
         args.file is not None
         or args.demo
         or args.target == ["-"]
-        or any("://" in item or item.startswith("gh:") for item in args.target)
+        or any("://" in item or item.startswith(engine.PREFIXES) for item in args.target)
     )
+    single_url = len(args.target) == 1 and args.target[0].startswith(("https://", "http://"))
+    if args.changes and (
+        not direct
+        or args.target == ["-"]
+        or len(args.target) > 1
+        or args.demo
+        or args.links
+        or args.interactive
+    ):
+        raise EyeError("--changes needs one direct URL, shortcut or --file, without --links or -i")
+    if args.ocr and (not (args.file or single_url) or args.links):
+        raise EyeError("--ocr needs one PDF URL or --file")
+    if args.render and (not single_url or args.pages):
+        raise EyeError("--render needs one public HTML URL")
     if direct and (args.open or args.source != "auto"):
         raise EyeError("--open and --source apply to searches only")
     if args.links and not (direct or args.open):
@@ -100,7 +130,16 @@ def gather(args):
     pages = page_range(args.pages) if args.pages is not None else None
     if args.demo:
         return engine.demo(args.focus)
-    if args.file is not None:
+    if args.ocr or args.render:
+        from .extras import render_page, scan
+
+        doc = (
+            render_page(args.target[0])
+            if args.render
+            else scan(args.file or args.target[0], bool(args.file), pages, args.ocr)
+        )
+        view = View([doc], args.focus, [doc.notice] if doc.notice else [])
+    elif args.file is not None:
         view = View([read_file(args.file, pages)], args.focus)
     elif args.target == ["-"]:
         view = View([read_input(sys.stdin.buffer, pages=pages)], args.focus)
@@ -134,7 +173,11 @@ def run(args, ui, p):
     if not empty:
         with ui.working("Reading sources"):
             view = gather(args)
-    if interactive:
+    if args.changes:
+        from .changes import show_changes
+
+        show_changes(view, args, ui)
+    elif interactive:
         from .shell import Session, interact
 
         interact(ui, Session(args.source, args.limit, args.budget, args.full), view)
@@ -148,6 +191,13 @@ def main(argv=None):
             stream.reconfigure(encoding="utf-8", newline="\n")
     p = parser()
     args = p.parse_args(argv)
+    if args.mcp:
+        if len(sys.argv[1:] if argv is None else argv) != 1:
+            p.error("--mcp runs on its own")
+        from .server import serve
+
+        serve()
+        return 0
     ui = Terminal(args.plain or args.json)
     try:
         run(args, ui, p)

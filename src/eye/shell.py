@@ -12,7 +12,9 @@ from .read import read_file
 from .search import PROVIDERS
 from .terminal import DIM
 
-HELP = """  Enter search terms, a URL, or gh:owner/repo.
+OPENABLE = (*PROVIDERS, "link", "reddit-index")
+
+HELP = """  Enter search terms, a URL, gh:owner/repo, yt:VIDEO_ID or r:Python.
   2  or  1 3       Read numbered results together
   /back            Return to the previous view
   /links [words]   List links from the current article
@@ -56,7 +58,7 @@ class Session:
         if len(ids) > 5 or not all(1 <= i <= len(docs) for i in ids):
             raise EyeError(f"Choose up to five numbers from 1 to {len(docs)}")
         selected = [docs[i - 1] for i in ids]
-        if any(d.source in {"page", "text", "pdf", "feed"} for d in selected):
+        if any(d.source not in OPENABLE for d in selected):
             raise EyeError("Use /links to browse this page or /back for results")
         self.display(engine.open_results(selected, self.current.view.focus))
 
@@ -125,7 +127,11 @@ class Session:
         if self.current and re.fullmatch(r"\d{1,2}(?:\s+\d{1,2})*", line):
             self.choose(line)
         else:
-            items = line.split() if line.startswith(("http://", "https://", "gh:")) else [line]
+            items = (
+                line.split()
+                if line.startswith(("http://", "https://", *engine.PREFIXES))
+                else [line]
+            )
             self.display(engine.lookup(items, source=self.source, limit=self.limit))
         return True
 
@@ -153,7 +159,7 @@ def interact(ui, session, initial=None):
                 continue
             with ui.working(
                 "Reading"
-                if line.startswith(("/", "http", "gh:")) or line[:1].isdigit()
+                if line.startswith(("/", "http", *engine.PREFIXES)) or line[:1].isdigit()
                 else "Searching"
             ):
                 changed = session.submit(line)
@@ -174,7 +180,7 @@ def show_screen(ui, session):
     screen = session.current
     print()
     ui.show(screen.view, screen.report, stats=True)
-    can_open = screen.report.docs[0].source in (*PROVIDERS, "link")
+    can_open = screen.report.docs[0].source in OPENABLE
     hint = (
         "1 open" if can_open else "/links" if any(d.links for d in screen.report.docs) else "/full"
     )

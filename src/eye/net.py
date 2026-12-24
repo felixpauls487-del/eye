@@ -71,7 +71,7 @@ def decode(data, charset=""):
         return data.decode(charset, "replace")
 
 
-def get(url, *, api_key=None, allow_pdf=False):
+def get(url, *, api_key=None, allow_pdf=False, script=False):
     for _ in range(6):
         parts = check_url(url)
         host = parts.hostname.encode("idna").decode()
@@ -119,7 +119,13 @@ def get(url, *, api_key=None, allow_pdf=False):
                     raise EyeError(f"{host} returned HTTP {r.status}")
                 mime = r.headers.get("Content-Type", "text/plain").split(";")[0].lower()
                 pdf = allow_pdf and mime == "application/pdf"
-                if not (pdf or mime.startswith("text/") or "json" in mime or "xml" in mime):
+                if not (
+                    pdf
+                    or (script and mime in {"application/javascript", "application/ecmascript"})
+                    or mime.startswith("text/")
+                    or "json" in mime
+                    or "xml" in mime
+                ):
                     raise EyeError(f"Unsupported content type: {mime}")
                 data = r.read(LIMIT + 1)
                 if len(data) > LIMIT:
