@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "eye-web-cli"
-version = "0.4.0"
+version = "0.5.0"
 description = "Search the web and read focused excerpts within a token budget."
 requires-python = ">=3.10"
 readme = "README.md"
@@ -34,6 +34,9 @@ ocr = ["pypdfium2>=4.30,<6", "pillow>=11", "tesserocr>=2.7,<3"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/eye"]
+exclude = ["src/eye/_eye.*"]
+
+[tool.hatch.build.targets.wheel.hooks.custom]
 
 [tool.ruff]
 line-length = 100

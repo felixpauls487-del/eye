@@ -9,6 +9,7 @@ from urllib.parse import unquote
 
 import tiktoken
 
+from . import _native
 from .net import EyeError
 from .read import Document
 
@@ -59,15 +60,21 @@ def segments(block):
     if len(block) < 600 or block.startswith("~~~"):
         yield block
         return
+    if (pieces := _native.segments(block)) is not None:
+        yield from pieces
+        return
     for sentence in re.split(r"(?<=[.!?。！？])\s+", block):
-        while len(sentence) > 600:
-            cut = sentence.rfind(" ", 0, 600)
-            if cut < 240:
-                cut = 600
-            yield sentence[:cut]
-            sentence = sentence[cut:].lstrip()
-        if sentence:
-            yield sentence
+        start = 0
+        while len(sentence) - start > 600:
+            cut = sentence.rfind(" ", start + 240, start + 600)
+            if cut == -1:
+                cut = start + 600
+            yield sentence[start:cut]
+            start = cut
+            while start < len(sentence) and sentence[start].isspace():
+                start += 1
+        if start < len(sentence):
+            yield sentence[start:]
 
 
 def ranked(blocks, focus):

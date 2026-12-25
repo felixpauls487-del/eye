@@ -5,7 +5,7 @@ import json
 import os
 import sys
 
-from . import __version__, engine
+from . import __version__, _native, engine
 from .engine import View
 from .net import EyeError
 from .pdf import page_range
@@ -98,7 +98,8 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
     out.add_argument("--stats", action="store_true", help="measure token savings on stderr")
     p.add_argument("--mcp", action="store_true", help="serve read-only agent tools over stdio")
     p.add_argument("--demo", action="store_true", help="read a bundled sample")
-    p.add_argument("-V", "--version", action="version", version=f"eye {__version__}")
+    backend = " (Rust)" if _native.available() else ""
+    p.add_argument("-V", "--version", action="version", version=f"eye {__version__}{backend}")
     return p
 
 

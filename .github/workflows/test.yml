@@ -4,6 +4,7 @@ on:
     branches: ["**"]
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
+  workflow_dispatch:
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -27,12 +28,38 @@ jobs:
         shell: bash
         run: &check |
           python -c "import platform; print(platform.python_version(), platform.machine())"
-          python -m pip install ".[dev]"
+          cargo test --manifest-path native/Cargo.toml --locked --offline
+          EYE_BUILD_RUST=1 python -m pip wheel --no-deps -w dist .
+          wheel=(dist/*.whl)
+          python -m pip install "${wheel[0]}[dev]"
+          python -c "from eye import _native; assert _native.available()"
           ruff check .
           ruff format --check .
           python -m pytest -q
+          EYE_PURE_PYTHON=1 python -m pytest -q tests/test_changes.py tests/test_reader.py tests/test_native.py
           eye --version
           eye --demo --json
+      - uses: actions/upload-artifact@v7
+        if: matrix.python == '3.13'
+        with:
+          name: wheel-${{ matrix.os }}
+          path: dist/*.whl
+          if-no-files-found: error
+      - name: Test the portable package
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.10'
+        run: |
+          cargo fmt --manifest-path native/Cargo.toml --check
+          cargo clippy --manifest-path native/Cargo.toml --locked --offline --all-targets -- -D warnings
+          python -m pip wheel --no-deps -w portable .
+          python -m pip install --force-reinstall --no-deps portable/*-py3-none-any.whl
+          python -c "from eye import _native; assert not _native.available()"
+          python -m pytest -q
+      - uses: actions/upload-artifact@v7
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.10'
+        with:
+          name: wheel-portable
+          path: portable/*.whl
+          if-no-files-found: error
 
   # Request one Mac per architecture. Both Python versions use the same runner.
   macos:
@@ -66,3 +93,38 @@ jobs:
         if: ${{ !cancelled() && steps.py313.outcome == 'success' }}
         shell: bash
         run: *check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-${{ matrix.os }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  windows-bundles:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel-windows-latest
+          path: wheel
+      - name: Build and verify both executables
+        shell: bash
+        run: |
+          wheels=(wheel/*.whl)
+          python -m pip install "${wheels[0]}" "pyinstaller>=6.11,<7"
+          python tools/windows_bundle.py eye
+          python -m pip install "${wheels[0]}[ocr,render]"
+          python tools/windows_bundle.py eye-full
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-bundles
+          path: |
+            dist/*.exe
+            dist/NOTICES.txt
+          if-no-files-found: error

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 • 2026-12-25
+
+- Accelerate long passage splitting and snapshot comparisons with optional Rust routines. Both Windows executables and platform wheels include the library. Portable installations use Python, with linear splitting for long unpunctuated lines. Check the active backend with `eye --version`.
+- Preserve parent and trailing text around nested HTML lists. Keep RSS and Atom entries beyond 1,000 characters. The first comparison with an older feed snapshot can show newly recovered text.
+- Save CLI snapshots only after the report is written and flushed. Warn before sending incomplete source context through `--ask`.
+- Read large MCP comparisons one page at a time with `cursor`. Confirm the final page with `ack`. Existing single-page comparisons still advance automatically.
+- Check the same tests on Apple Silicon, Intel Macs, Windows and Linux with Python 3.10 and 3.13.
+
 ## 0.4.0 • 2026-12-24
 
 - Launch a bilingual full-screen interface with `eye`. Preview results, mark several pages, search within text, copy citations and navigate back or forward. Keep `--plain` for line mode.

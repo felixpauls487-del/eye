@@ -8,6 +8,7 @@ from contextlib import suppress
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from . import _native
 from .compact import full, render, tokens
 from .net import EyeError
 from .read import Document
@@ -30,8 +31,12 @@ def difference(now, then):
 
 def build_delta(doc, previous, focus=""):
     current = snapshot(doc)
-    added = list(difference(current, previous))
-    removed = list(difference(previous, current))
+    result = _native.changes(current, previous)
+    if result is None:
+        added = list(difference(current, previous))
+        removed = list(difference(previous, current))
+    else:
+        added, removed = result
     rows = ["− " + item for item in removed] + ["+ " + item for item in added]
     if focus:
         term = focus.casefold()
