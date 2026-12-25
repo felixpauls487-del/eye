@@ -77,7 +77,7 @@ Upgrading an existing uv installation? Use `uv tool install --reinstall https://
 
 ### Rust acceleration
 
-Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.5.0) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc). Run `eye --version` to check for `(Rust)`.
+Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.5.0) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc 2.34+). Run `eye --version` to check for `(Rust)`.
 
 The source commands above and the `any.whl` package use portable Python. If the native library fails to load, eye uses Python automatically. Set `EYE_PURE_PYTHON=1` to force that mode. Both paths keep the same ranking, budget, snapshot and JSON formats.
 

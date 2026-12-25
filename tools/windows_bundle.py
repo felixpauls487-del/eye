@@ -15,11 +15,6 @@ def notices():
         Path("LICENSE").read_text(encoding="utf-8"),
         f"Python {sys.version.split()[0]}\n" + python.read_text(encoding="utf-8"),
     ]
-    root = Path(subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip())
-    for name in ("LICENSE-MIT", "LICENSE-APACHE", "COPYRIGHT"):
-        file = root / "share" / "doc" / "rust" / name
-        if file.is_file():
-            sections.append(f"Rust / {name}\n" + file.read_text(encoding="utf-8"))
     for dist in sorted(metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
         for file in sorted(dist.files or []):
             name = file.name.lower()
@@ -33,7 +28,10 @@ def notices():
             if path.is_file():
                 title = f"{dist.metadata['Name']} {dist.version} / {file.name}"
                 sections.append(title + "\n" + path.read_text(encoding="utf-8", errors="replace"))
-    Path("dist/NOTICES.txt").write_text("\n\n".join(sections), encoding="utf-8")
+    text = "\n\n".join(sections)
+    if "COPYRIGHT-library.html" not in text:
+        raise ValueError("Missing Rust notices in the installed wheel")
+    Path("dist/NOTICES.txt").write_text(text, encoding="utf-8")
 
 
 def verify(exe, full):

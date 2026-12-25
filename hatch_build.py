@@ -43,6 +43,14 @@ class NativeWheel(BuildHookInterface):
         )
         lib = Path(self.target.name) / "release" / f"{prefix}eye_core{suffix}"
         build_data["force_include"][str(lib)] = f"eye/_eye{suffix}"
+        # These notices ship with rustc itself, even in the minimal toolchain.
+        root = subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
+        docs = Path(root) / "share" / "doc" / "rust"
+        for name in ("COPYRIGHT-library.html", "licenses/MIT.txt", "licenses/Apache-2.0.txt"):
+            source = docs / name
+            if not source.is_file():
+                raise FileNotFoundError(f"Missing Rust standard library notice: {source}")
+            build_data["force_include"][str(source)] = f"eye/licenses/rust/{source.name}"
         build_data["pure_python"] = False
         build_data["tag"] = f"py3-none-{tag}"
 

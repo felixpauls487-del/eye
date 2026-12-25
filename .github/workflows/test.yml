@@ -33,6 +33,7 @@ jobs:
           wheel=(dist/*.whl)
           python -m pip install "${wheel[0]}[dev]"
           python -c "from eye import _native; assert _native.available()"
+          python -c "from importlib.resources import files; assert files('eye').joinpath('licenses', 'rust', 'COPYRIGHT-library.html').is_file()"
           ruff check .
           ruff format --check .
           python -m pytest -q
