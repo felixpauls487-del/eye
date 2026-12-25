@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "eye-web-cli"
-version = "0.5.0"
+version = "0.5.1"
 description = "Search the web and read focused excerpts within a token budget."
 requires-python = ">=3.10"
 readme = "README.md"

@@ -1,8 +1,10 @@
 import asyncio
+import threading
 
 import pytest
 
 from eye import agents, engine
+from eye.net import EyeError
 from eye.read import Document
 from eye.tui import EyeApp
 
@@ -154,5 +156,111 @@ def test_cancel_preserves_draft_and_session_model():
             assert app.pending.agent.model == "my-model"
             await p.press("escape")
             assert not app.pending and app.line.value == "/ask Hello there" and app.line.has_focus
+
+    asyncio.run(exercise())
+
+
+def test_session_key_is_separate_and_masked(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY")
+
+    async def exercise():
+        app = EyeApp(lang="ru", chat=True)
+        async with app.run_test(size=(49, 15)) as p:
+            app.action_fill("черновик")
+            await p.press("f5")
+            assert app.mode == "key" and app.secret.has_focus and app.secret.password
+            app.secret.value = "masked-secret"
+            await p.pause()
+            assert "masked-secret" not in app.export_screenshot()
+            await p.press("f6", "enter")
+            assert app.desk.agent.key_status == "session"
+            assert app.line.value == "черновик" and not app.secret.value
+            await p.press("enter")
+            assert app.pending and "masked-secret" not in app.pending.preview()
+            await p.press("escape", "escape")
+            await submit(p, "/model alternate")
+            assert app.desk.agent.credential() == "masked-secret"
+            await submit(p, "/agent claude")
+            assert app.desk.agent.credential() != "masked-secret"
+            await submit(p, "/agent openai")
+            await submit(p, "/key clear")
+            assert app.desk.agent.key_status == "missing"
+            await submit(p, "/key")
+            app.secret.value = "cancelled"
+            await p.press("escape")
+            assert not app.secret.value and not app.desk.agent.ready and app.mode == "chat"
+
+    asyncio.run(exercise())
+
+
+def test_chat_transcript_and_draft_recovery(monkeypatch, tmp_path):
+    sent = []
+
+    def answer(request):
+        sent.append(request)
+        if len(sent) == 1:
+            raise EyeError("HTTP 429")
+        return "line\n" * 18 + "[red]literal[/red]"
+
+    monkeypatch.setattr(agents, "send", answer)
+
+    async def exercise():
+        app = EyeApp(lang="en")
+        async with app.run_test(size=(96, 29)) as p:
+            await submit(p, "/demo")
+            before = app.current
+            await submit(p, "/chat")
+            await submit(p, "What about this?")
+            assert app.mode == "confirm" and not app.pending.context
+            await p.press("ctrl+g")
+            await app.workers.wait_for_complete()
+            await p.pause()
+            assert app.line.value == "What about this?" and not app.desk.dialogue
+            assert "HTTP 429" in str(app.query_one("#notice").content)
+            await p.press("enter", "ctrl+g")
+            await app.workers.wait_for_complete()
+            await p.resize_terminal(47, 15)
+            await p.pause()
+            assert app.mode == "chat" and app.current is before
+            assert app.reader.scroll_y == app.reader.max_scroll_y > 0
+            assert app.line.region.y >= app.reader.region.bottom
+            assert "[red]literal[/red]" in app.query_one("#article").content.plain
+            await p.press("pageup")
+            assert app.reader.scroll_y < app.reader.max_scroll_y
+            target = tmp_path / "reply.txt"
+            await submit(p, f"/save {target}")
+            assert target.read_text(encoding="utf-8") == app.desk.dialogue[-1][1]
+            await submit(p, "/reset")
+            assert not app.desk.dialogue
+            await p.press("escape")
+            assert app.mode == "read" and app.current is before
+
+    asyncio.run(exercise())
+
+
+def test_stop_waiting_discards_late_reply(monkeypatch):
+    started, release = threading.Event(), threading.Event()
+
+    def slow(request):
+        started.set()
+        assert release.wait(8)
+        return "late reply"
+
+    monkeypatch.setattr(agents, "send", slow)
+
+    async def exercise():
+        app = EyeApp(lang="en", chat=True)
+        async with app.run_test() as p:
+            try:
+                await submit(p, "retain me")
+                await p.press("ctrl+g")
+                assert await asyncio.to_thread(started.wait, 3)
+                await p.press("escape")
+                assert app.line.value == "retain me" and not app.pending and not app.busy
+            finally:
+                release.set()
+            await app.workers.wait_for_complete()
+            assert not app.desk.dialogue and app.current is None
+            assert "late reply" not in app.query_one("#article").content.plain
 
     asyncio.run(exercise())

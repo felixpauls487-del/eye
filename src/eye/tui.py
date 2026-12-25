@@ -12,7 +12,6 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Input, OptionList, Static
 
 from . import __version__, agents
-from .compact import tokens
 from .desk import TASKS, Desk
 from .menu import Choice, choices, language
 from .net import EyeError
@@ -25,9 +24,11 @@ from .presentation import (
     WHITE,
     article,
     chips,
+    conversation,
     find_matches,
     logo,
     meter,
+    request_preview,
     result_row,
 )
 from .read import clean
@@ -40,6 +41,16 @@ class Query(Input):
         if key == "space" and not self.value and self.app.mode == "results":
             return False
         return super().check_consume_key(key, character)
+
+
+class SecretInput(Input):
+    """Separate key entry from the command line, its suggestions and clipboard."""
+
+    def action_copy(self):
+        pass
+
+    def action_cut(self):
+        pass
 
 
 class EyeApp(App):
@@ -60,6 +71,7 @@ class EyeApp(App):
             ("f2", "fill('/source ')"),
             ("f3", "fill('/budget ')"),
             ("f4", "desk"),
+            ("f5", "key"),
             ("f6", "fill('/agent ')"),
             ("f7", "fill('/ask ')"),
             ("f8", "language"),
@@ -75,7 +87,9 @@ class EyeApp(App):
         )
     ]
 
-    def __init__(self, session=None, *, lang=None, initial=None, agent=None, model=None):
+    def __init__(
+        self, session=None, *, lang=None, initial=None, agent=None, model=None, chat=False
+    ):
         super().__init__()
         self.session = session or Session()
         self.lang = lang or language()
@@ -86,11 +100,13 @@ class EyeApp(App):
         except EyeError as exc:
             self.profiles = agents.builtins()
             self.profile_error = str(exc)
-        self.desk = Desk(agents.select(agent, model, self.profiles))
+        self.desk = Desk(agents.select(agent, model, self.profiles), chat=chat)
         self.profiles[self.desk.agent.name] = self.desk.agent
         self.pending = None
         self.draft = ""
         self.dialogue = False
+        self.editing_key = False
+        self.sending = None
         self.busy = False
         self.ticket = 0
         self.menu = []
@@ -116,6 +132,7 @@ class EyeApp(App):
         with Vertical(id="frame"):
             yield Static(id="logo")
             yield Query(id="query", select_on_focus=False, max_length=4096)
+            yield SecretInput(id="secret", password=True, select_on_focus=False)
             yield Static(id="caption")
             with Horizontal(id="workspace"):
                 yield OptionList(id="choices", markup=False)
@@ -126,7 +143,9 @@ class EyeApp(App):
         yield Static(id="shortcuts")
 
     def on_mount(self):
-        self.line = self.query_one(Input)
+        self.line = self.query_one(Query)
+        self.secret = self.query_one(SecretInput)
+        self.secret.display = False
         self.options = self.query_one(OptionList)
         self.reader = self.query_one(VerticalScroll)
         self.options.can_focus = False
@@ -155,7 +174,9 @@ class EyeApp(App):
         name = self.session.source
         budget = "full" if self.session.full else str(self.session.budget or "auto")
         brand = Text("◉ eye", style="bold " + MINT)
-        if not short:
+        if self.desk.chat and self.size.width >= 44:
+            brand.append(self.tr("   CHAT", "   ЧАТ"), LILAC)
+        elif not short:
             brand.append("   " + __version__, MUTED)
         if self.desk.pins and self.size.width >= 80:
             brand.append(f"   ◆ {len(self.desk.pins)}", LILAC)
@@ -163,11 +184,13 @@ class EyeApp(App):
         for key, slot, label in (
             ("F2", "source", name),
             ("F3", "budget", budget + " tk"),
-            ("F6", "agent", agent[:15]),
+            ("F6", "agent", self.tr("Profile", "Профиль") if self.desk.chat else agent[:16]),
             ("F8", "lang", self.lang.upper()),
         ):
             widget = self.query_one("#" + slot)
-            widget.display = not (self.size.width < 54 and slot in ("source", "budget"))
+            widget.display = not (
+                (self.size.width < 54 or self.desk.chat) and slot in ("source", "budget")
+            )
             self.put(slot, chips([(key, label)], 26))
 
     def notice(self, text="", color=GOLD):
@@ -181,9 +204,15 @@ class EyeApp(App):
             items = []
             for a in self.profiles.values():
                 if needle in a.name.casefold():
-                    label = a.model or self.tr("Set /model", "Укажи /model")
-                    if a.key_env and not a.ready:
-                        label += "  ·  " + a.key_env
+                    label = a.model or "/model"
+                    if a.key_status in {"missing", "invalid"}:
+                        label += "  ·  F5 " + (
+                            a.key_env if self.size.width >= 68 else self.tr("key", "ключ")
+                        )
+                    elif a.key_status == "session":
+                        label += self.tr("  ·  session key", "  ·  ключ сеанса")
+                    elif a.ready:
+                        label += self.tr("  ·  ready", "  ·  готов")
                     items.append(Choice("/agent " + a.name, a.name, label))
             return sorted(items, key=lambda item: item.label.casefold() != needle)
         return choices(line, self.lang, home)
@@ -196,14 +225,24 @@ class EyeApp(App):
         self.banner()
         value = self.line.value
         current = self.current
-        home = not current and not self.pending and not value.startswith("/") and not self.desk.chat
-        self.menu = [] if self.pending else self.command_choices(value, home)
-        if self.pending:
+        home = (
+            not current
+            and not self.pending
+            and not value.startswith("/")
+            and not self.desk.chat
+            and not self.editing_key
+        )
+        self.menu = [] if self.pending or self.editing_key else self.command_choices(value, home)
+        if self.editing_key:
+            mode = "key"
+        elif self.pending:
             mode = "confirm"
         elif home:
             mode = "home"
         elif self.menu or (value.startswith("/") and " " not in value):
             mode = "menu"
+        elif self.desk.chat:
+            mode = "chat"
         elif current:
             mode = "results" if all(d.source in OPENABLE for d in current.report.docs) else "read"
         else:
@@ -211,30 +250,36 @@ class EyeApp(App):
         old = self.mode
         index = self.options.highlighted if old == mode else 0
         self.mode = mode
+        has_messages = bool(self.desk.dialogue or self.sending)
+        self.reader.set_class(mode == "chat" and not has_messages, "empty-chat")
+        self.reader.anchor(mode == "chat" and has_messages)
         frame = self.query_one("#frame")
         frame.set_class(home, "home")
-        margin = max(0, (width - (78 if home else 132)) // 2)
+        frame.set_class(self.desk.chat, "chat")
+        frame.set_class(mode == "confirm", "review")
+        margin = max(0, (width - (78 if home else 96 if self.desk.chat else 132)) // 2)
         frame.styles.margin = (0, margin)
         frame.styles.width = width - 2 * margin
         self.query_one("#logo").display = home
+        self.line.display = not self.editing_key
+        self.secret.display = self.editing_key
         if home:
             self.put("logo", logo(small, self.ru))
         self.line.placeholder = self.tr(
             "Search or paste a URL • / commands", "Поиск или ссылка • / команды"
         )
         if self.desk.chat:
-            self.line.placeholder = (
-                self.tr("Chat with ", "Чат с ")
-                + self.desk.agent.name
-                + "   ·   /chat "
-                + self.tr("to exit", "для выхода")
+            self.line.placeholder = self.tr(
+                "Write a question  ·  / commands", "Задай вопрос  ·  / команды"
             )
         if self.pending:
             self.line.placeholder = self.tr(
                 "Ctrl+G to send  ·  Esc to cancel", "Ctrl+G отправить  ·  Esc отменить"
             )
         self.line.border_title = (
-            self.tr(" Chat ", " Чат ") if self.desk.chat else self.tr(" Search ", " Поиск ")
+            self.tr(" Message ", " Сообщение ")
+            if self.desk.chat
+            else self.tr(" Search ", " Поиск ")
         )
         if self.pending:
             self.line.border_title = self.tr(" Review request ", " Проверь запрос ")
@@ -247,12 +292,14 @@ class EyeApp(App):
             bool(self.menu) or mode == "results"
         )
         self.reader.display = split or not self.options.display
-        self.query_one("#meter").display = mode in ("read", "results")
+        self.query_one("#meter").display = mode in ("read", "results", "chat")
         caption = Text()
         if mode in ("home", "menu"):
             caption.append(
                 self.tr("Quick actions", "Быстрые действия")
                 if home
+                else self.tr("API profiles", "Профили API")
+                if value.startswith("/agent ")
                 else self.tr("Commands", "Команды"),
                 LILAC,
             )
@@ -264,6 +311,12 @@ class EyeApp(App):
                     col = int(min(39, max(6, limit - 10)))
                     label.truncate(col - 1, overflow="ellipsis", pad=True)
                     desc = Text(" ").append(label).append(" " + item.detail, MUTED)
+                elif value.startswith("/agent "):
+                    active = item.label == self.desk.agent.name
+                    desc = Text("● " if active else "  ", style=MINT if active else WHITE)
+                    label = Text(item.label)
+                    label.truncate(16, overflow="ellipsis", pad=True)
+                    desc.append(label).append("  " + item.detail, MUTED)
                 else:
                     desc = Text(f"  {item.label:<15}")
                     desc.append(item.detail, MUTED)
@@ -292,8 +345,59 @@ class EyeApp(App):
                 caption.append(self.tr("   Selected ", "   Выбрано ") + str(len(self.marked)), MINT)
             caption.append("   " + current.view.focus, MUTED)
             self.preview()
+        elif mode == "key":
+            agent = self.desk.agent
+            self.secret.border_title = self.tr(" Session key ", " Ключ на сеанс ")
+            self.secret.placeholder = agent.key_env
+            caption.append(agent.name + "  ·  " + agent.protocol, LILAC)
+            info = Text(agent.url + "\n\n", style=SKY, overflow="fold")
+            info.append(
+                self.tr(
+                    "Only for this profile in this session. Enter saves in memory. Esc cancels.",
+                    "Только для этого профиля до выхода. Enter сохранит в памяти. Esc отменит.",
+                ),
+                WHITE,
+            )
+            info.append(
+                self.tr(
+                    "\n\n/key clear   Forget the session key", "\n\n/key clear   Забыть ключ сеанса"
+                ),
+                MUTED,
+            )
+            self.put("article", info)
+            self.reader.scroll_home(animate=False)
+        elif mode == "chat":
+            agent = self.desk.agent
+            caption.append("● " if agent.ready else "○ ", MINT if agent.ready else GOLD)
+            caption.append(agent.name, "bold " + WHITE)
+            caption.append("  ·  " + (agent.model or "/model ID"), LILAC)
+            if width >= 73:
+                caption.append("  ·  " + agent.protocol, MUTED)
+            waiting = self.sending.question if self.sending and self.dialogue else ""
+            self.put("article", conversation(self.desk, self.ru, waiting))
+            status = {
+                "session": self.tr("F5 session key", "F5 ключ сеанса"),
+                "environment": self.tr("F5 env key", "F5 ключ из среды"),
+                "none": self.tr("No key needed", "Без ключа"),
+                "missing": self.tr("F5 set key", "F5 ввести ключ"),
+                "invalid": self.tr("F5 fix key", "F5 проверить ключ"),
+            }[agent.key_status]
+            info = Text(status, MINT if agent.ready else GOLD)
+            info.append(self.tr("   Pinned ", "   На столе ") + str(len(self.desk.pins)), SKY)
+            info.append(
+                self.tr("   History ", "   Диалог ") + f"{len(self.desk.dialogue)}/3", MUTED
+            )
+            info.truncate(max(8, int(frame.styles.width.value) - 6), overflow="ellipsis")
+            self.put("meter", info)
+            if not has_messages:
+                self.reader.scroll_home(animate=False)
+            elif old != mode or waiting:
+                self.call_after_refresh(self.reader.scroll_end, animate=False)
         elif mode == "read":
-            caption.append(self.tr("Reader", "Чтение"), LILAC)
+            is_answer = current.report.docs[0].source == "agent"
+            caption.append(
+                self.tr("Reply", "Ответ") if is_answer else self.tr("Reader", "Чтение"), LILAC
+            )
             if current.view.focus:
                 caption.append("   " + current.view.focus, SKY)
             self.page_text = article(current.report, current.view.focus)
@@ -301,12 +405,8 @@ class EyeApp(App):
         elif mode == "confirm":
             req = self.pending
             caption.append(req.agent.name + "  ·  " + req.agent.model + "  ·  ", LILAC)
-            caption.append(
-                str(tokens(req.preview())) + self.tr(" text tokens", " ток. текста"), GOLD
-            )
-            text = Text(req.agent.url + "\n\n", style=SKY)
-            text.append(req.preview(), style=WHITE)
-            self.put("article", text)
+            caption.append(f"{len(req.preview()):,}" + self.tr(" chars", " симв."), GOLD)
+            self.put("article", request_preview(req, self.ru))
             if old != "confirm":
                 self.reader.scroll_home(animate=False)
         else:
@@ -348,7 +448,9 @@ class EyeApp(App):
             ("F7", t("ask", "спросить")),
             ("Ctrl+Q", t("exit", "выход")),
         ]
-        if self.mode == "confirm":
+        if self.mode == "key":
+            pairs = [("Enter", t("save for session", "на сеанс")), ("Esc", t("cancel", "отмена"))]
+        elif self.mode == "confirm":
             pairs = [
                 ("Ctrl+G", t("send to API", "отправить в API")),
                 ("Esc", t("cancel", "отмена")),
@@ -356,6 +458,19 @@ class EyeApp(App):
             ]
         elif self.busy:
             pairs = [("Esc", t("stop waiting", "перестать ждать"))]
+        elif self.mode == "chat":
+            pairs = [
+                ("Enter", t("review", "проверить")),
+                (
+                    "Esc",
+                    t("leave chat", "выйти из чата")
+                    if self.size.width >= 48
+                    else t("back", "назад"),
+                ),
+                ("F6", t("profile", "профиль")),
+                ("Ctrl+Y", t("copy reply", "ответ")),
+                ("F1", t("menu", "меню")),
+            ]
         elif self.mode == "menu":
             pairs = [
                 ("↑↓", t("choose", "выбор")),
@@ -424,16 +539,22 @@ class EyeApp(App):
                 self.call_after_refresh(self.reader.scroll_to, y=max(0, row - 2), animate=False)
         self.put("article", text)
 
-    @on(Input.Changed)
+    @on(Input.Changed, "#query")
     def typing(self, event):
-        if self.pending or event.value != self.line.value:
+        if self.pending or self.editing_key or event.value != self.line.value:
             return
         if event.value.startswith("/") and self.mode in ("read", "results"):
             self.remember()
-        if self.mode in ("menu", "empty") or event.value.startswith("/") or not self.current:
+        if (
+            self.mode in ("menu", "empty")
+            or event.value.startswith("/")
+            or (not self.current and self.mode != "chat")
+        ):
             self.paint()
 
     def check_action(self, action, parameters):
+        if self.editing_key and action not in {"escape", "quit", "page"}:
+            return False
         if action == "mark":
             return self.mode == "results" and not self.line.value and not self.busy
         if self.busy and action not in {"escape", "quit", "page", "move"}:
@@ -448,7 +569,7 @@ class EyeApp(App):
         self.line.cursor_position = len(value)
 
     def on_click(self, event: events.Click):
-        if self.pending or self.busy or not event.widget:
+        if self.pending or self.busy or self.editing_key or not event.widget:
             return
         key = event.widget.id
         if key in ("source", "budget", "agent"):
@@ -473,6 +594,8 @@ class EyeApp(App):
 
     def action_page(self, direction):
         if self.reader.display:
+            if self.mode == "chat" and direction < 0:
+                self.reader.release_anchor()
             self.reader.scroll_relative(
                 y=direction * max(1, self.reader.size.height - 3), animate=False
             )
@@ -480,6 +603,8 @@ class EyeApp(App):
             (self.options.action_page_down if direction > 0 else self.options.action_page_up)()
 
     def action_move(self, direction):
+        if self.mode == "chat" and direction < 0:
+            self.reader.release_anchor()
         if self.options.display:
             (self.options.action_cursor_down if direction > 0 else self.options.action_cursor_up)()
         elif self.mode == "read" and self.find:
@@ -503,9 +628,38 @@ class EyeApp(App):
             ids = sorted(self.marked) or [(self.options.highlighted or 0) + 1]
             self.execute(" ".join(map(str, ids)))
 
-    @on(Input.Submitted)
+    def action_key(self):
+        if not self.desk.agent.key_env:
+            return self.notice(
+                self.tr("No key needed for this profile", "У этого профиля нет ключа")
+            )
+        self.editing_key = True
+        self.notice("")
+        self.paint()
+        self.secret.focus()
+
+    def close_key(self):
+        self.secret.clear()
+        self.editing_key = False
+        self.paint()
+        self.line.focus()
+
+    @on(Input.Submitted, "#secret")
+    def submit_key(self, event):
+        event.stop()
+        if not self.editing_key:
+            return
+        try:
+            self.desk.agent.set_key(event.value)
+        except EyeError:
+            self.secret.clear()
+            return self.notice(self.tr("Enter a key without spaces", "Введи ключ без пробелов"))
+        self.close_key()
+        self.notice(self.tr("Key set for this session", "Ключ задан на сеанс"), MINT)
+
+    @on(Input.Submitted, "#query")
     def submit(self, event):
-        if self.busy or self.pending:
+        if self.busy or self.pending or self.editing_key:
             return
         value = event.value.strip()
         if not value and self.mode == "read" and self.find:
@@ -516,20 +670,26 @@ class EyeApp(App):
             and (value not in ("/focus", "/links") or " " not in event.value)
         ):
             return self.activate()
-        if value == "/help" or value == "?":
+        if value == "/help" or (value == "?" and not self.desk.chat):
             return self.action_fill("/")
         if value in ("/agent", "/budget", "/source"):
             return self.action_fill(value + " ")
         self.execute(value)
 
     def action_copy(self):
-        if not self.current:
+        if self.desk.chat and not self.desk.dialogue:
+            return self.notice(self.tr("No reply yet", "Ответов пока нет"))
+        if not self.current and not self.desk.chat:
             return
         import pyperclip
 
         try:
-            pyperclip.copy(self.current.report.text)
-            self.notice(self.tr("Copied with sources", "Текст и ссылки скопированы"), MINT)
+            if self.desk.chat:
+                pyperclip.copy(self.desk.dialogue[-1][1])
+                self.notice(self.tr("Reply copied", "Ответ скопирован"), MINT)
+            else:
+                pyperclip.copy(self.current.report.text)
+                self.notice(self.tr("Copied with sources", "Текст и ссылки скопированы"), MINT)
         except (pyperclip.PyperclipException, OSError):
             self.notice(
                 self.tr(
@@ -550,11 +710,23 @@ class EyeApp(App):
         self.execute("/forward")
 
     def action_escape(self):
-        if self.busy:
+        if self.editing_key:
+            self.close_key()
+        elif self.busy:
             self.ticket += 1
             self.busy = False
             self.line.disabled = False
             self.line.focus()
+            if self.sending:
+                self.sending = None
+                self.action_fill(self.draft)
+                self.paint()
+                return self.notice(
+                    self.tr(
+                        "Stopped waiting. The API may still respond.",
+                        "Ожидание прервано. Запрос мог дойти до API.",
+                    )
+                )
         elif self.pending:
             self.pending = None
             self.line.disabled = False
@@ -589,8 +761,27 @@ class EyeApp(App):
             if cmd in ("/quit", "/exit", ":q"):
                 self.exit()
                 return
-            if not self.current and cmd in ("/copy", "/save", "/focus", "/links"):
+            if self.desk.chat and cmd in ("/save", "/pin") and not self.desk.dialogue:
+                raise EyeError(self.tr("No reply yet", "Ответов пока нет"))
+            if (
+                not self.current
+                and not self.desk.chat
+                and cmd in ("/copy", "/save", "/focus", "/links")
+            ):
                 raise EyeError(self.tr("Open material first", "Сначала открой материал"))
+            if cmd in (
+                "/back",
+                "/forward",
+                "/home",
+                "/file",
+                "/demo",
+                "/desk",
+                "/links",
+                "/find",
+                "/focus",
+                "/handoff",
+            ):
+                self.desk.chat = False
             if cmd == "/back" and self.show_home and self.session.current:
                 return self.reveal()
             if cmd == "/home":
@@ -603,7 +794,7 @@ class EyeApp(App):
             elif cmd == "/copy":
                 self.action_copy()
             elif cmd == "/save":
-                self.session.save(arg)
+                self.session.save(arg, text=self.desk.dialogue[-1][1] if self.desk.chat else None)
                 self.notice(self.tr("Saved ", "Сохранено ") + arg, MINT)
             elif cmd == "/find":
                 if not self.current or self.current.report.docs[0].source in OPENABLE:
@@ -611,8 +802,17 @@ class EyeApp(App):
                 self.find, self.hit = arg, 0
             elif cmd == "/agent":
                 self.desk.agent = agents.select(arg, available=self.profiles)
-                self.desk.chat = False
                 self.notice(self.desk.agent.url + " · " + (self.desk.agent.model or "/model"), SKY)
+            elif cmd == "/key":
+                if arg == "clear":
+                    self.desk.agent.clear_key()
+                    self.notice(self.tr("Session key cleared", "Ключ сеанса удалён"), SKY)
+                elif arg:
+                    raise EyeError(
+                        self.tr("Press F5 to enter a key privately", "Вводи ключ только через F5")
+                    )
+                else:
+                    return self.action_key()
             elif cmd == "/model":
                 if not arg:
                     raise EyeError("/model NAME")
@@ -621,16 +821,18 @@ class EyeApp(App):
                 self.notice(self.desk.agent.name + " · " + arg, SKY)
             elif cmd == "/chat":
                 self.desk.chat = not self.desk.chat
-                self.notice(
-                    self.tr("Chat", "Чат") if self.desk.chat else self.tr("Search", "Поиск"), MINT
-                )
+                self.find = ""
+                self.marked.clear()
             elif cmd == "/reset":
                 self.desk.past.pop(self.desk.agent, None)
                 self.notice(self.tr("Chat history reset", "История чата сброшена"), MINT)
             elif cmd == "/pin":
-                if not self.current or self.current.report.docs[0].source == "desk":
+                if self.desk.chat:
+                    self.desk.add(self.desk.dialogue[-1][1])
+                elif not self.current or self.current.report.docs[0].source == "desk":
                     raise EyeError(self.tr("Open material first", "Сначала открой материал"))
-                self.desk.add(self.current.report.text.strip())
+                else:
+                    self.desk.add(self.current.report.text.strip())
                 self.notice(self.tr("Pinned · F4 desk", "Добавлено на стол · F4"), MINT)
             elif cmd == "/handoff":
                 self.session.display(self.desk.handoff(arg, self.current, self.ru))
@@ -654,6 +856,9 @@ class EyeApp(App):
                             self.tr("Choose a number from /desk", "Выбери номер из /desk")
                         )
                     self.desk.pins.pop(int(arg) - 1)
+                if self.desk.chat:
+                    self.paint()
+                    return self.notice(self.tr("Desk updated", "Стол обновлён"), MINT)
                 if cmd in ("/undo", "/drop") and not self.desk.pins:
                     self.execute("/home")
                     self.notice(self.tr("Desk empty", "Стол пуст"), SKY)
@@ -664,7 +869,9 @@ class EyeApp(App):
                 if not cmd.startswith("/"):
                     cmd, arg = "/chat", line
                 self.draft = line if cmd in ("/ask", "/chat") else ""
-                self.pending = self.desk.prepare(cmd, arg, self.current, self.ru)
+                self.pending = self.desk.prepare(
+                    cmd, arg, None if self.desk.chat else self.current, self.ru
+                )
                 self.dialogue = cmd == "/chat"
                 self.line.disabled = True
                 self.notice(
@@ -676,6 +883,8 @@ class EyeApp(App):
             else:
                 return self.launch(line)
         except EyeError as exc:
+            if cmd in ("/ask", "/chat") and self.draft:
+                self.action_fill(self.draft)
             self.notice(str(exc))
         self.paint()
 
@@ -683,6 +892,7 @@ class EyeApp(App):
         if self.pending and not self.busy:
             req = self.pending
             self.pending = None
+            self.sending = req
             self.launch("", request=req)
 
     def launch(self, line, initial=None, request=None):
@@ -722,8 +932,19 @@ class EyeApp(App):
                 result = await asyncio.to_thread(load)
                 if ticket != self.ticket:
                     return
+                if request and self.dialogue:
+                    self.sending = None
+                    self.desk.answer(request, result, True)
+                    self.draft = ""
+                    self.notice("")
+                    self.paint()
+                    self.call_after_refresh(self.reader.scroll_end, animate=False)
+                    return
                 if request:
-                    session.display(self.desk.answer(request, result, self.dialogue))
+                    self.sending = None
+                    session.display(self.desk.answer(request, result, False))
+                    self.desk.chat = False
+                    self.draft = ""
                 self.session = session
                 self.notice("")
                 if result:
@@ -732,6 +953,10 @@ class EyeApp(App):
                     self.paint()
             except Exception as exc:
                 if ticket == self.ticket:
+                    if request:
+                        self.sending = None
+                        self.line.value = self.draft
+                        self.line.cursor_position = len(self.draft)
                     self.notice(str(exc) if isinstance(exc, EyeError) else type(exc).__name__)
                     self.paint()
             finally:

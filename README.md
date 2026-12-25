@@ -39,6 +39,15 @@ Prefer to stay in eye? Press `F6` for OpenAI, Claude, Ollama, LM Studio or your 
 
 [Set up a model and see exactly what gets sent](docs/workbench.md) · [Example profiles](examples/agents.json)
 
+### Start a conversation
+
+```sh
+eye --agents
+eye --chat
+```
+
+F6 selects a profile. Enter `/model ID` with a model you can use, then press F5 for a masked session key if needed. Press Enter to review, Ctrl+G to send. Esc returns to the draft or leaves an empty prompt. The chat keeps the last three exchanges per profile and model. OpenAI users must now choose a model explicitly. Use `openai` for Chat Completions or `openai-responses` for Responses.
+
 ## Read only what changed
 
 ```sh
@@ -60,24 +69,24 @@ A partial diff keeps the old baseline so you can retry with `--full`. [How compa
 With [uv](https://docs.astral.sh/uv/) installed, try a single command without installing eye globally.
 
 ```sh
-uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.0.zip eye -i --demo
+uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip eye -i --demo
 ```
 
 Keep the `eye` command on your PATH with either installer.
 
 ```sh
-uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.0.zip
+uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip
 # or
-pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.0.zip
+pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip
 ```
 
 **Windows x64** users can download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
 
-Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.0.zip`.
+Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip`.
 
 ### Rust acceleration
 
-Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.5.0) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc 2.34+). Run `eye --version` to check for `(Rust)`.
+Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.5.1) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc 2.34+). Run `eye --version` to check for `(Rust)`.
 
 The source commands above and the `any.whl` package use portable Python. If the native library fails to load, eye uses Python automatically. Set `EYE_PURE_PYTHON=1` to force that mode. Both paths keep the same ranking, budget, snapshot and JSON formats.
 

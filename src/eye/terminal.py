@@ -57,6 +57,38 @@ class Terminal:
             print("  " + self.ink(f"{action:<19}", BLUE) + detail)
         print(self.ink("  /help  ·  /quit", DIM))
 
+    def agents(self, profiles, *, ru=False):
+        print(
+            self.ink("Профили API" if ru else "API profiles", BOLD)
+            + self.ink("   локальная проверка" if ru else "   local settings only", DIM)
+        )
+        for a in profiles:
+            state = (
+                self.ink("● готов" if ru else "● ready", MINT)
+                if a.ready
+                else self.ink("○ настроить" if ru else "○ setup", AMBER)
+            )
+            print(f"\n{state}  {self.ink(a.name, BOLD)}  ·  {a.protocol}")
+            print(("  Модель  " if ru else "  Model   ") + (clean(a.model) or "--model ID"))
+            status = (
+                {"environment": "задан", "missing": "нет ключа", "invalid": "проверь формат"}.get(
+                    a.key_status, a.key_status
+                )
+                if ru
+                else a.key_status
+            )
+            key = f"{a.key_env} ({status})" if a.key_env else ("не нужен" if ru else "not required")
+            print(("  Ключ    " if ru else "  Key     ") + key)
+            print("  URL     " + a.url)
+        print(
+            self.ink(
+                "\neye --chat  ·  F6 профиль  ·  /model ID  ·  F5 ключ на сеанс"
+                if ru
+                else "\neye --chat  ·  F6 profile  ·  /model ID  ·  F5 session key",
+                DIM,
+            )
+        )
+
     def prompt(self, source):
         label = "eye" if source == "auto" else f"eye/{source}"
         return input("\n" + self.ink(f"  {label} › ", MINT)).strip()

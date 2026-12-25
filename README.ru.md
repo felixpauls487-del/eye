@@ -31,6 +31,17 @@ eye "история космонавтики" --open 2 --budget 600
 
 [Настроить модель и проверить состав запроса](docs/workbench.md#настройка) · [Пример профилей](examples/agents.json)
 
+### Быстрый вход в чат
+
+```sh
+eye --agents --lang ru
+eye --chat --lang ru
+```
+
+Нажмите F6, выберите профиль и введите `/model ID` с именем доступной модели. Для OpenAI теперь нужно явно выбрать модель. Профиль `openai` использует Chat Completions, `openai-responses` — Responses. Нажмите F5, проверьте адрес и введите ключ в скрытом поле. Команда `/key clear` удаляет ключ сеанса и возвращает настройку из окружения.
+
+Enter открывает предпросмотр, Ctrl+G отправляет запрос. При ошибке черновик сохраняется. Чат показывает три последние пары сообщений для выбранных профиля и модели. Нажмите Esc в пустой строке, чтобы вернуться к статье.
+
 ## Что изменилось с прошлого раза
 
 ```sh
@@ -54,17 +65,17 @@ eye https://docs.python.org/3/whatsnew/3.14.html --changes --stats
 На Windows, macOS и Linux с [uv](https://docs.astral.sh/uv/) можно установить команду так.
 
 ```sh
-uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.0.zip
+uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip
 eye --demo --stats
 ```
 
 Для пакета нужен Python 3.10 или новее. При первом подсчёте токенов скачивается словарь. Дальше он берётся из локального кеша.
 
-Для обновления через uv используйте `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.0.zip`.
+Для обновления через uv используйте `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip`.
 
 ### Ускорение на Rust
 
-В обе сборки Windows и [пакеты для конкретной платформы](https://github.com/felixpauls487-del/eye/releases/tag/v0.5.0) встроено ускорение разбиения длинных абзацев и сравнения снимков. Скачайте файл с пометкой `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) или `linux_x86_64` (glibc 2.34 и новее). Выполните `uv tool install --reinstall ./имя_файла.whl`. Если библиотека загрузилась, команда `eye --version` покажет `(Rust)`.
+В обе сборки Windows и [пакеты для конкретной платформы](https://github.com/felixpauls487-del/eye/releases/tag/v0.5.1) встроено ускорение разбиения длинных абзацев и сравнения снимков. Скачайте файл с пометкой `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) или `linux_x86_64` (glibc 2.34 и новее). Выполните `uv tool install --reinstall ./имя_файла.whl`. Если библиотека загрузилась, команда `eye --version` покажет `(Rust)`.
 
 Команды установки из исходников выше и пакет `any.whl` используют Python. Если библиотека не загрузится, eye автоматически переключится на Python. Включить этот режим вручную можно через `EYE_PURE_PYTHON=1`. Ранжирование, лимиты токенов, форматы снимков и JSON одинаковы в обоих режимах.
 

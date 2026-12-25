@@ -30,6 +30,10 @@ class Desk:
     chat: bool = False
     past: dict = field(default_factory=dict)
 
+    @property
+    def dialogue(self):
+        return tuple(self.past.get(self.agent, ()))
+
     def add(self, value):
         value = value.strip()
         if not value:
@@ -83,7 +87,7 @@ class Desk:
         question = TASKS[cmd][int(ru)] if cmd in TASKS else arg
         if not question.strip():
             raise EyeError("Введите вопрос" if ru else "Enter a question")
-        history = tuple(self.past.get(self.agent, [])) if cmd == "/chat" else ()
+        history = self.dialogue if cmd == "/chat" else ()
         return Request(self.agent, question, context, history)
 
     def answer(self, request, answer, dialogue):

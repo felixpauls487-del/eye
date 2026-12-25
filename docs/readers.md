@@ -38,7 +38,7 @@ Reddit thread URLs use the public JSON response to read the post and top-level c
 The Windows [full build](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-full.exe) includes the Python dependencies. The smaller eye.exe omits them. When installing from Python, select the extras you need.
 
 ```sh
-uv tool install --reinstall "eye-web-cli[ocr,render] @ https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.0.zip"
+uv tool install --reinstall "eye-web-cli[ocr,render] @ https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip"
 ```
 
 **Scans.** Use `eye --file scan.pdf --ocr eng+rus --pages 1-3` or supply a direct PDF URL. The OCR language can be `eng`, `rus` or `eng+rus`. Scans stay local. The first run downloads the selected [Tesseract language models](https://github.com/tesseract-ocr/tessdata_fast) and checks their SHA-256 hashes. To use installed models instead, set `TESSDATA_PREFIX` to their directory. OCR accepts up to ten pages per read, 4 MiB input, and can misread numbers or symbols. Some platforms require native Tesseract and Leptonica development libraries to install tesserocr.

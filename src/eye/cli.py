@@ -32,6 +32,7 @@ def parser():
   eye r:Python                           browse a public subreddit
   eye https://example.org --changes      compare with your last read
   eye --agents                           list API profiles
+  eye --chat                             open the agent conversation
   eye --demo --json                      inspect compact output
 
 First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
@@ -80,6 +81,10 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
     )
     agents.add_argument("--agent", metavar="NAME", help="select a profile for the reader or --ask")
     agents.add_argument("--model", metavar="ID", help="override the profile model")
+    agents.add_argument("--chat", action="store_true", help="open the full-screen conversation")
+    agents.add_argument(
+        "--prompt-key", action="store_true", help="read a hidden API key for one --ask request"
+    )
     agents.add_argument(
         "--ask", metavar="QUESTION", help="send a question and optional cited excerpt to the API"
     )
@@ -104,6 +109,20 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
 
 
 def validate(args):
+    if args.prompt_key and (args.ask is None or args.agents):
+        raise EyeError("--prompt-key requires --ask")
+    if args.chat and (
+        args.plain
+        or args.json
+        or args.agents
+        or args.ask is not None
+        or args.changes
+        or args.target
+        or args.file is not None
+        or args.demo
+        or args.links
+    ):
+        raise EyeError("Use --chat with an optional --agent, --model or --lang")
     if not 1 <= args.limit <= 10 or (
         args.open is not None and not 1 <= args.open <= min(5, args.limit)
     ):
@@ -178,11 +197,33 @@ def gather(args):
     return view.links(args.limit, args.focus) if args.links else view
 
 
-def run(args, ui, p):
-    validate(args)
-    if args.agents:
-        from .agents import profiles
+def prompt_key(agent):
+    import getpass
+    import warnings
 
+    if not agent.key_env:
+        raise EyeError("This profile does not use an API key")
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise EyeError("--prompt-key needs a terminal. Use the profile environment variable.")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            value = getpass.getpass(f"{agent.name} · {agent.url}\n{agent.key_env} › ")
+    except (EOFError, OSError, getpass.GetPassWarning):
+        raise EyeError("Hidden key input unavailable") from None
+    agent.set_key(value)
+
+
+def show_agents(args, ui):
+    from .agents import profiles, select
+
+    available = profiles()
+    items = (
+        [select(args.agent, args.model, available)]
+        if args.agent or args.model
+        else list(available.values())
+    )
+    if args.json:
         rows = [
             {
                 "agent": a.name,
@@ -190,19 +231,23 @@ def run(args, ui, p):
                 "endpoint": a.url,
                 "key_env": a.key_env,
                 "configured": a.ready,
+                "protocol": a.protocol,
+                "key_status": a.key_status,
             }
-            for a in profiles().values()
+            for a in items
         ]
-        if args.json:
-            print(json.dumps(rows, ensure_ascii=False))
-        else:
-            for row in rows:
-                state = "set" if row["configured"] else "setup"
-                print(
-                    f"{state:<7} {row['agent']:<14} {row['model'] or 'set --model':<26} {row['key_env'] or 'no key'}  {row['endpoint']}"
-                )
-        return
+        print(json.dumps(rows, ensure_ascii=False))
+    else:
+        ui.agents(items, ru=args.lang == "ru")
+
+
+def run(args, ui, p):
+    validate(args)
+    if args.agents:
+        return show_agents(args, ui)
     terminal = sys.stdin.isatty() and sys.stdout.isatty()
+    if args.chat and (not terminal or os.getenv("TERM") == "dumb" or "NO_COLOR" in os.environ):
+        raise EyeError("--chat needs a full-screen terminal. Use --ask for a single question.")
     empty = not args.target and not args.demo and args.file is None
     if args.ask is not None:
         from .agents import Request, select, send
@@ -210,6 +255,8 @@ def run(args, ui, p):
         if not args.ask.strip() or args.interactive or args.changes:
             raise EyeError("--ask needs a question without -i or --changes")
         agent = select(args.agent, args.model)
+        if args.prompt_key:
+            prompt_key(agent)
         agent.check()
         context = ""
         if not empty:
@@ -250,7 +297,14 @@ def run(args, ui, p):
 
         session = Session(args.source, args.limit, args.budget, args.full)
         initial = None if empty else lambda: gather(args)
-        EyeApp(session, lang=args.lang, initial=initial, agent=args.agent, model=args.model).run()
+        EyeApp(
+            session,
+            lang=args.lang,
+            initial=initial,
+            agent=args.agent,
+            model=args.model,
+            chat=args.chat,
+        ).run()
         return
     view = None
     if not empty:

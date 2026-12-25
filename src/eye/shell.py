@@ -67,15 +67,15 @@ class Session:
             raise EyeError("Use /links to browse this page or /back for results")
         self.display(engine.open_results(selected, self.current.view.focus))
 
-    def save(self, name):
-        if not self.current:
+    def save(self, name, *, text=None):
+        if text is None and not self.current:
             raise EyeError("Nothing to save yet")
         path = Path(name.strip('"'))
         if path.suffix.lower() not in {".txt", ".md"}:
             raise EyeError("Use /save notes.txt or /save notes.md")
         try:
             with path.open("x", encoding="utf-8", newline="\n") as file:
-                file.write(self.current.report.text)
+                file.write(self.current.report.text if text is None else text)
         except FileExistsError as exc:
             raise EyeError("File exists. Choose a new name") from exc
         except (OSError, ValueError) as exc:

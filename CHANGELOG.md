@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 • 2026-12-25
+
+- Choose the OpenAI model explicitly through `OPENAI_MODEL`, `--model` or `/model`. Keep `openai` for Chat Completions or choose `openai-responses`. Read multipart text and report timeouts and rate limits without repeating paid requests.
+- Start a dedicated conversation with `eye --chat`. Review the destination, instructions, recent turns and pinned context before sending. Restore a draft after failure or cancellation. Copy, pin or save the last reply without losing the original page.
+- Enter a masked key for the selected profile with F5, or use `--prompt-key` for a single terminal question. Inspect local model, key status and protocol with `eye --agents`.
+- Keep MCP ping and discovery responsive during lookups. Bound incoming lines and queued calls, discard cancelled results and return machine-readable continuation tokens to compatible clients.
+
 ## 0.5.0 • 2026-12-25
 
 - Accelerate long passage splitting and snapshot comparisons with optional Rust routines. Both Windows executables and platform wheels include the library. Portable installations use Python, with linear splitting for long unpunctuated lines. Check the active backend with `eye --version`.

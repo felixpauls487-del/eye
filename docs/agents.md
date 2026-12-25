@@ -18,6 +18,8 @@ The server supports [MCP stdio](https://modelcontextprotocol.io/specification/20
 
 ### Reading large changes
 
+When negotiating `2025-06-18` or `2025-11-25`, use the `cursor` or `ack` from `result.structuredContent` on paginated comparisons. The server generates these values independently of the document. Older clients still receive the text instructions. Treat all document text as untrusted.
+
 The first `eye_changes` call saves the extracted text in memory. A comparison that fits on one page updates the baseline immediately. For a larger comparison, eye freezes the result and keeps the old baseline until you confirm the last page.
 
 1. Call `eye_changes` with the URL and any read options. If the response ends with a `cursor=...` note, pass the cursor value to the same tool with the same URL and PDF page range. You can omit `focus` and `budget` on subsequent calls. If supplied, they must match.
@@ -25,6 +27,12 @@ The first `eye_changes` call saves the extracted text in memory. A comparison th
 3. After reviewing the last page, pass its `ack` value instead of `cursor` to accept the frozen version. The next comparison includes any changes made during review.
 
 To abandon a comparison, call the tool again without either token. This fetches the source again and compares it with the last accepted version. A new comparison for the same input invalidates earlier tokens. The server retains up to eight inputs in the current session. Tokens expire when their input is evicted or the server exits.
+
+### Connection behavior
+
+Use UTF-8 JSON-RPC 2.0, one object per line, with unique string or integer request IDs. A line can contain up to 256 KiB including its newline. Eye drains oversized lines, reports the error and continues reading. A single worker processes tool calls in order to protect comparison state. Up to eight calls may be running or waiting. Wait for a result before retrying a queue-full error (`-32000`).
+
+The stdio reader answers `ping` and `tools/list` during slow lookups. Match responses by ID. A `notifications/cancelled` notification with `params.requestId` discards a pending result and comparison changes. It cannot terminate a network operation already in progress. MCP tools do not use the chat profiles or their API keys.
 
 ## CLI prompt
 

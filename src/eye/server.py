@@ -3,6 +3,9 @@
 import json
 import sys
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from copy import copy
+from threading import Lock
 
 from . import __version__, engine
 from .change_pages import Pending, resume
@@ -13,6 +16,8 @@ from .read import clean
 from .search import PROVIDERS
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+MAX_LINE = 256 * 1024
+MAX_CALLS = 8
 TEXT = {"type": "string", "minLength": 1, "maxLength": 2048}
 COMMON = {"budget": {"type": "integer", "minimum": 32, "maximum": 8000}, "focus": TEXT}
 READ = {"url": TEXT, "pages": TEXT, **COMMON}
@@ -77,14 +82,20 @@ def validate(name, args):
         if field["type"] == "integer":
             valid = type(value) is int and field["minimum"] <= value <= field["maximum"]
         else:
-            valid = isinstance(value, str) and value.strip() and len(value) <= 2048
+            valid = (
+                isinstance(value, str)
+                and value.strip()
+                and len(value) <= field.get("maxLength", 2048)
+            )
+            if valid and any("\ud800" <= c <= "\udfff" for c in value):
+                valid = False
             if valid and "enum" in field:
                 valid = value in field["enum"]
         if not valid:
             raise EyeError(f"Invalid {key}")
 
 
-def change_result(view, key, budget, history):
+def change_result(view, key, budget, history, continuation=None):
     doc = view.docs[0]
     previous = history.get(key)
     if isinstance(previous, Pending):
@@ -96,9 +107,10 @@ def change_result(view, key, budget, history):
     else:
         delta, _, _ = build_delta(doc, previous, view.focus)
         pending = Pending(previous, current, delta, budget, view.focus)
-        text = pending.advance()
+        text = pending.advance(continuation)
         if pending.position:
             history[key] = pending
+            history.move_to_end(key)
             return text
     history[key] = current
     history.move_to_end(key)
@@ -107,7 +119,7 @@ def change_result(view, key, budget, history):
     return text
 
 
-def invoke(name, args, history):
+def invoke(name, args, history, continuation=None):
     validate(name, args)
     focus = args.get("focus", "")
     budget = args.get("budget", 700)
@@ -119,11 +131,11 @@ def invoke(name, args, history):
         check_url(url)
         pages = page_range(args["pages"]) if "pages" in args else None
         if name == "eye_changes" and ("cursor" in args or "ack" in args):
-            return resume(history, url, pages, args)
+            return resume(history, url, pages, args, continuation)
         view = engine.lookup([url], focus=focus, pages=pages)
     if name == "eye_changes":
         key = (url, pages, view.docs[0].source)
-        text = change_result(view, key, budget, history)
+        text = change_result(view, key, budget, history, continuation)
         notes = view.warnings
     else:
         report = view.report(budget)
@@ -132,11 +144,16 @@ def invoke(name, args, history):
     return text + "".join(f"Note: {clean(w)}\n" for w in notes)
 
 
-def respond(request, history):
+def valid_id(value):
+    return type(value) in (str, int)
+
+
+def respond(request, history, *, structured=True):
     if (
         not isinstance(request, dict)
         or request.get("jsonrpc") != "2.0"
         or not isinstance(request.get("method"), str)
+        or ("id" in request and not valid_id(request["id"]))
     ):
         return failure(None, -32600, "Invalid request")
     if "id" not in request:
@@ -161,12 +178,15 @@ def respond(request, history):
         name = params.get("name")
         if not isinstance(name, str) or name not in TOOLS:
             return failure(mid, -32602, "Unknown tool")
+        continuation = {}
         try:
-            text = invoke(name, params.get("arguments", {}), history)
+            text = invoke(name, params.get("arguments", {}), history, continuation)
             error = False
         except EyeError as exc:
             text, error = clean(str(exc)), True
         result = {"content": [{"type": "text", "text": text}], "isError": error}
+        if structured and continuation and not error:
+            result["structuredContent"] = continuation
     else:
         return failure(mid, -32601, "Method not found")
     return {"jsonrpc": "2.0", "id": mid, "result": result}
@@ -176,22 +196,96 @@ def failure(mid, code, message):
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}
 
 
-def serve():
-    history = OrderedDict()
-    for line in sys.stdin.buffer:
+def frames(stream):
+    """Drain one malformed or oversized line without consuming the next request."""
+    while line := stream.readline(MAX_LINE + 1):
+        if len(line) > MAX_LINE:
+            while line and not line.endswith(b"\n"):
+                line = stream.readline(MAX_LINE + 1)
+            yield None, failure(None, -32600, "Request exceeds 256 KiB")
+            continue
         try:
-            request = json.loads(line)
+            request = json.loads(line.decode("utf-8"), parse_constant=reject_constant)
         except (ValueError, RecursionError):
-            response = failure(None, -32700, "Invalid JSON")
+            yield None, failure(None, -32700, "Invalid JSON")
         else:
-            try:
-                response = respond(request, history)
-            except Exception:
-                # Keep the stdio stream alive. Never echo raw request data or tracebacks.
-                response = failure(
-                    request.get("id") if isinstance(request, dict) else None,
-                    -32603,
-                    "Internal error",
-                )
-        if response is not None:
-            print(json.dumps(response, ensure_ascii=True), flush=True)
+            yield request, None
+
+
+def reject_constant(value):
+    raise ValueError
+
+
+class StdioSession:
+    """One ordered tool worker, with independent ping, discovery and cancellation."""
+
+    def __init__(self, output):
+        self.output = output
+        self.lock = Lock()
+        self.history = OrderedDict()
+        self.calls = {}
+        self.structured = False
+
+    def write(self, message):
+        if message is not None:
+            print(json.dumps(message, ensure_ascii=True), file=self.output, flush=True)
+
+    def call(self, request):
+        mid = request["id"]
+        with self.lock:
+            if not self.calls[mid]:
+                del self.calls[mid]
+                return
+        # Only this worker changes history. A cancelled comparison must not
+        # consume a cursor or commit a new baseline. Pending's data is immutable
+        # during paging, only its cursor and position fields change.
+        history = OrderedDict(
+            (key, copy(value) if isinstance(value, Pending) else value)
+            for key, value in self.history.items()
+        )
+        try:
+            response = respond(request, history, structured=self.structured)
+        except Exception:
+            response = failure(mid, -32603, "Internal error")
+        with self.lock:
+            if self.calls.pop(mid):
+                self.write(response)
+                if not response.get("result", {}).get("isError", True):
+                    self.history = history
+
+    def handle(self, request, worker):
+        if isinstance(request, dict) and request.get("jsonrpc") == "2.0":
+            method = request.get("method")
+            mid = request.get("id")
+            if method == "notifications/cancelled" and "id" not in request:
+                params = request.get("params")
+                target = params.get("requestId") if isinstance(params, dict) else None
+                if valid_id(target) and target in self.calls:
+                    self.calls[target] = False
+                return
+            if valid_id(mid):
+                if mid in self.calls:
+                    return self.write(failure(mid, -32600, "Duplicate request ID"))
+                if method == "tools/call":
+                    if len(self.calls) >= MAX_CALLS:
+                        return self.write(failure(mid, -32000, "Too many pending tool calls"))
+                    self.calls[mid] = True
+                    worker.submit(self.call, request)
+                    return
+        response = respond(request, self.history)
+        if response and "protocolVersion" in response.get("result", {}):
+            self.structured = response["result"]["protocolVersion"] in PROTOCOLS[:2]
+        self.write(response)
+
+    def run(self, stream):
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            for request, error in frames(stream):
+                with self.lock:
+                    if error:
+                        self.write(error)
+                    else:
+                        self.handle(request, worker)
+
+
+def serve():
+    StdioSession(sys.stdout).run(sys.stdin.buffer)

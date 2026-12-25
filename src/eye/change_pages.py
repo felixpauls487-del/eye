@@ -69,7 +69,15 @@ class Pending:
     last_reply: str = ""
     ack: str = ""
 
-    def advance(self):
+    def reply(self, continuation):
+        if continuation is not None:
+            if self.cursor:
+                continuation["cursor"] = self.cursor
+            elif self.ack:
+                continuation["ack"] = self.ack
+        return self.last_reply
+
+    def advance(self, continuation=None):
         text, self.position = page(self.delta, self.budget, self.position)
         self.last_cursor = self.cursor
         self.cursor = ""
@@ -80,10 +88,10 @@ class Pending:
             self.ack = token_urlsafe(16)
             text += f"Note: Accept these changes by calling eye_changes with ack={self.ack}\n"
         self.last_reply = text
-        return text
+        return self.reply(continuation)
 
 
-def resume(history, url, pages, args):
+def resume(history, url, pages, args, continuation=None):
     """A continuation never fetches the document or changes another comparison."""
     cursor = args.get("cursor")
     ack = args.get("ack")
@@ -103,6 +111,6 @@ def resume(history, url, pages, args):
             history.move_to_end(key)
             return "Baseline updated for this MCP session.\n"
         if cursor == pending.last_cursor:
-            return pending.last_reply
-        return pending.advance()
+            return pending.reply(continuation)
+        return pending.advance(continuation)
     raise EyeError("Unknown or expired cursor or ack. Start a new eye_changes comparison.")

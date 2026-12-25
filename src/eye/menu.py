@@ -12,6 +12,8 @@ COMMANDS = (
     ("/chat", "Toggle agent chat", "Переключить чат с агентом"),
     ("/agent ", "Select an API profile", "Выбрать профиль API"),
     ("/model ", "Set model for this session", "Указать модель на сеанс"),
+    ("/key", "Enter a hidden session key", "Ввести ключ на сеанс"),
+    ("/key clear", "Forget the session key", "Забыть ключ сеанса"),
     ("/pin", "Add current text to desk", "На стол • добавить текст"),
     ("/note ", "Write a local note", "Записать заметку"),
     ("/handoff ", "Prepare a prompt locally", "Собрать промпт локально"),

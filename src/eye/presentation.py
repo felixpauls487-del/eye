@@ -96,6 +96,12 @@ def article(report, focus, index=None):
     indexes = range(len(report.docs)) if index is None else [index]
     for i in indexes:
         doc = report.docs[i]
+        if doc.source == "agent" and len(doc.blocks) == 2:
+            question, answer = doc.blocks
+            text.append(question.removeprefix("> ").rstrip() + "\n\n", "bold " + MINT)
+            text.append("◆  " + doc.title + "\n", "bold " + LILAC)
+            _answer(text, answer)
+            continue
         url, body = excerpt(report, i)
         if text:
             text.append("\n\n")
@@ -118,3 +124,84 @@ def find_matches(text, needle):
     if not needle:
         return []
     return [match.span() for match in re.finditer(re.escape(needle), text.plain, re.I)]
+
+
+def _answer(text, answer):
+    """Style literal text without interpreting links, terminal escapes or markup."""
+    fence = None
+    for index, line in enumerate(answer.split("\n")):
+        if index:
+            text.append("\n")
+        marker = line.lstrip()[:3]
+        if marker in {"~~~", "```"} and fence in (None, marker):
+            fence = marker if fence is None else None
+            text.append(line, MUTED)
+        elif fence:
+            text.append("  " + line, "#b6e1ff on #18273b")
+        elif line.startswith(("# ", "## ", "### ")):
+            text.append(line, "bold " + WHITE)
+        else:
+            text.append(line, "#dae4f0")
+
+
+def conversation(desk, ru, waiting=""):
+    """Render just the exchanges that will be available to the next request."""
+    agent = desk.agent
+    text = Text(overflow="fold")
+    if not desk.dialogue and not waiting:
+        title = (
+            ("Новый диалог" if ru else "New conversation")
+            if agent.ready
+            else ("Настройка чата" if ru else "Set up chat")
+        )
+        text.append(title + "\n", "bold " + WHITE)
+        if not agent.ready:
+            steps = []
+            if not agent.model:
+                steps.append(("/model ID", "Укажи модель" if ru else "Choose a model"))
+            if agent.key_status in {"missing", "invalid"}:
+                steps.append(("F5", "Введи ключ на сеанс" if ru else "Enter a session key"))
+            for key, label in steps:
+                text.append("\n" + key.ljust(12), "bold " + MINT).append(label, WHITE)
+        else:
+            text.append(
+                "\nEnter откроет предпросмотр. Ctrl+G отправит запрос."
+                if ru
+                else "\nEnter opens a preview. Ctrl+G sends the request.",
+                SKY,
+            )
+        text.append(
+            "\n\nВ контекст попадут материалы со стола и три последние пары сообщений."
+            if ru
+            else "\n\nContext includes the desk and the last three exchanges.",
+            MUTED,
+        )
+        return text
+    for n, (question, answer) in enumerate(desk.dialogue, 1):
+        if n > 1:
+            text.append("\n\n")
+        text.append("●  " + ("Вы" if ru else "You") + "\n", "bold " + MINT)
+        text.append(question, WHITE)
+        text.append("\n\n◆  " + agent.name + "\n", "bold " + LILAC)
+        _answer(text, answer)
+    if waiting:
+        if desk.dialogue:
+            text.append("\n\n")
+        text.append("●  " + ("Вы" if ru else "You") + "\n", "bold " + MINT)
+        text.append(waiting + "\n\n", WHITE)
+        text.append("◌  " + ("Жду ответ…" if ru else "Waiting for reply…"), SKY)
+    return text
+
+
+def request_preview(request, ru):
+    text = Text(overflow="fold")
+    text.append("Адрес\n" if ru else "Destination\n", "bold " + SKY)
+    text.append(request.agent.url, WHITE)
+    text.append("\n\n" + ("Инструкции" if ru else "Instructions") + "\n", "bold " + GOLD)
+    text.append(request.system, MUTED)
+    for message in request.messages():
+        user = message["role"] == "user"
+        label = ("Вы" if ru else "You") if user else request.agent.name
+        text.append("\n\n" + label + "\n", "bold " + (MINT if user else LILAC))
+        text.append(message["content"], WHITE)
+    return text

@@ -21,6 +21,20 @@ Screen {
 #query:focus { border: round #53e7c0; background-tint: #131e2e 0%; }
 #query > .input--cursor {background: #62ebc8; color: #0b1019;}
 #query > .input--placeholder {color: #98aac3;}
+#frame.chat #query {
+    dock: bottom; margin: 1 0; border: round #65edc7; background: #142636;
+}
+#frame.chat #reader { background: #0f1927; border-left: thick #20354a; }
+#frame.chat #reader.empty-chat { align-vertical: middle; border-left: thick #2f665e; }
+#frame.chat #caption { margin: 1 0; }
+#frame.chat #meter { margin: 0; color: #98acc5; }
+#frame.review #reader { border-left: thick #d8a862; }
+#frame.review #query { border: round #d8a862; }
+#secret {
+    height: 3; border: round #f7cc87; background: #1a2431;
+    padding: 0 1; margin: 1 0 0 0;
+}
+#secret:focus { border: round #f7cc87; }
 #caption { height: 1; margin: 1 0; }
 #workspace { height: 1fr; }
 .home #workspace { height: 5; }
@@ -60,3 +74,7 @@ Screen.small #logo { height: 2; margin: 0; }
 Screen.tiny #logo { display: none; }
 Screen.tiny #caption { margin: 0; }
 Screen.tiny #workspace {height: 1fr; }
+Screen.small #frame.chat #query { margin: 0; }
+Screen.small #frame.chat #caption { margin: 0; }
+Screen.small #secret { margin: 0; }
+Screen.tiny #frame.chat #reader { border-left: none; }
