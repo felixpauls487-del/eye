@@ -63,6 +63,31 @@ def test_nested_list_full_and_changes(tmp_path, monkeypatch, capsys):
     assert run("--changes")["stats"]["change"] == "unchanged"
 
 
+def test_feed_tail_changes(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("EYE_STATE_DIR", str(tmp_path / "state"))
+    path = tmp_path / "news.xml"
+    args = ["--file", str(path), "--json"]
+    prefix = "Обновление " * 150
+
+    def write(tail):
+        path.write_text(
+            '<feed><entry><title>News</title><link href="https://example.org/item"/>'
+            f"<content>{prefix}{tail}</content></entry></feed>",
+            encoding="utf-8",
+        )
+
+    write("Первый")
+    assert cli.main([*args, "--full"]) == 0
+    assert json.loads(capsys.readouterr().out)["text"].endswith("Первый\n")
+    assert cli.main([*args, "--changes", "-b", "72"]) == 0
+    assert json.loads(capsys.readouterr().out)["stats"]["change"] == "baseline"
+    write("Второй")
+    assert cli.main([*args, "--changes", "--full"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["stats"]["added"] == result["stats"]["removed"] == 1
+    assert "Первый" in result["text"] and "Второй" in result["text"]
+
+
 def test_partial_preview_does_not_advance(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("EYE_STATE_DIR", str(tmp_path / "state"))
     path = tmp_path / "notes.txt"

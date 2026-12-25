@@ -134,6 +134,21 @@ def test_list_links_and_focus():
     assert "For version 2 only." in report.text
 
 
+@pytest.mark.parametrize("length", [999, 1000, 1001, 5000])
+@pytest.mark.parametrize("field", ["description", "summary", "content"])
+def test_feed_lengths(length, field):
+    body = ("данные " * length)[: length - 1] + "!"
+    item = f"<title>Update</title><link>/item</link><{field}>{body}</{field}>"
+    if field == "description":
+        xml = f"<rss><channel><item>{item}</item></channel></rss>"
+    else:
+        xml = f'<feed xmlns="http://www.w3.org/2005/Atom"><entry>{item}</entry></feed>'
+    doc = parse(Response("https://example.org/feed", xml, "application/xml"))
+    assert doc.links == [("Update", "https://example.org/item")]
+    assert doc.blocks == [f"Update  https://example.org/item\n{body}"]
+    assert render([doc], budget=72).stats["after"] <= 72
+
+
 def test_links():
     html = """<nav><a href="/skip">Nav</a></nav><main>
     <a href="#toc">Here</a><a href="/help">Help</a>

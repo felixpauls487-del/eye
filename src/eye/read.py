@@ -85,7 +85,7 @@ def feed(xml, url):
         )
         if "<" in text:
             text = BeautifulSoup(text, "html.parser").get_text(" ", strip=True)
-        yield Document(clean(title) or link, link, "feed", [clean(text)[:1000]])
+        yield Document(clean(title) or link, link, "feed", [clean(text)])
 
 
 def html_page(response):
