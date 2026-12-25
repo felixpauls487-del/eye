@@ -12,9 +12,19 @@ Use [this JSON](../examples/mcp.json) in a client that accepts a `mcpServers` ob
 | --- | --- | --- |
 | `eye_search` | `query` | `source` (keyless only), `limit` (1–10), `focus`, `budget` |
 | `eye_read` | public HTTP(S) `url` | `pages` (e.g. `"1-4"`), `focus`, `budget` |
-| `eye_changes` | public HTTP(S) `url` | `pages`, `focus`, `budget` |
+| `eye_changes` | public HTTP(S) `url` | `pages`, `focus`, `budget`, `cursor` or `ack` |
 
-The server supports [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Each response contains plain cited text. The budget is 32–8,000 tokens (default 700), plus warning text. The first `eye_changes` call starts an in-memory baseline. The eight most recently updated inputs are retained until the server exits. If a change exceeds the budget, retry with a larger one. The server does not expose local file reads, shell commands, saved CLI snapshots, paid Brave requests, browser rendering or OCR.
+The server supports [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). The budget is 32–8,000 tokens (default 700) for the cited text of each response. Warnings and continuation instructions are extra. The server does not expose local file reads, shell commands, saved CLI snapshots, paid Brave requests, browser rendering or OCR.
+
+### Reading large changes
+
+The first `eye_changes` call saves the extracted text in memory. A comparison that fits on one page updates the baseline immediately. For a larger comparison, eye freezes the result and keeps the old baseline until you confirm the last page.
+
+1. Call `eye_changes` with the URL and any read options. If the response ends with a `cursor=...` note, pass the cursor value to the same tool with the same URL and PDF page range. You can omit `focus` and `budget` on subsequent calls. If supplied, they must match.
+2. Follow each new cursor. Retrying the most recently used cursor repeats its page. Continuations do not fetch the URL again. If one entry spans pages, its note gives the entry number and indicates when it ends. Each fragment repeats the addition or removal sign.
+3. After reviewing the last page, pass its `ack` value instead of `cursor` to accept the frozen version. The next comparison includes any changes made during review.
+
+To abandon a comparison, call the tool again without either token. This fetches the source again and compares it with the last accepted version. A new comparison for the same input invalidates earlier tokens. The server retains up to eight inputs in the current session. Tokens expire when their input is evicted or the server exits.
 
 ## CLI prompt
 

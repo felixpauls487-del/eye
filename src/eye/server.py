@@ -5,7 +5,8 @@ import sys
 from collections import OrderedDict
 
 from . import __version__, engine
-from .changes import compare, snapshot
+from .change_pages import Pending, resume
+from .changes import build_delta, snapshot
 from .net import EyeError, check_url
 from .pdf import page_range
 from .read import clean
@@ -53,8 +54,9 @@ TOOLS = {
         ),
         tool(
             "eye_changes",
-            "Compare a public URL to its last read by this tool. First call starts an in-memory baseline.",
-            READ,
+            "Compare a public URL with its session baseline. Follow cursor for more pages. "
+            "Use the final ack to accept a paginated comparison.",
+            {**READ, "cursor": TEXT, "ack": TEXT},
             "url",
         ),
     ]
@@ -82,6 +84,29 @@ def validate(name, args):
             raise EyeError(f"Invalid {key}")
 
 
+def change_result(view, key, budget, history):
+    doc = view.docs[0]
+    previous = history.get(key)
+    if isinstance(previous, Pending):
+        previous = previous.baseline
+    current = snapshot(doc)
+    if previous is None:
+        text = view.report(budget).text
+        view.warnings.append("Baseline created for this MCP session.")
+    else:
+        delta, _, _ = build_delta(doc, previous, view.focus)
+        pending = Pending(previous, current, delta, budget, view.focus)
+        text = pending.advance()
+        if pending.position:
+            history[key] = pending
+            return text
+    history[key] = current
+    history.move_to_end(key)
+    if len(history) > 8:
+        history.popitem(last=False)
+    return text
+
+
 def invoke(name, args, history):
     validate(name, args)
     focus = args.get("focus", "")
@@ -93,22 +118,18 @@ def invoke(name, args, history):
         url = args["url"]
         check_url(url)
         pages = page_range(args["pages"]) if "pages" in args else None
+        if name == "eye_changes" and ("cursor" in args or "ack" in args):
+            return resume(history, url, pages, args)
         view = engine.lookup([url], focus=focus, pages=pages)
     if name == "eye_changes":
         key = (url, pages, view.docs[0].source)
-        report = compare(view, history.get(key), budget)
-        if not report.stats.get("omitted_changes"):
-            history[key] = snapshot(view.docs[0])
-            history.move_to_end(key)
-            if len(history) > 8:
-                history.popitem(last=False)
-        if report.stats["change"] == "baseline":
-            view.warnings.append("Baseline created for this MCP session.")
+        text = change_result(view, key, budget, history)
+        notes = view.warnings
     else:
         report = view.report(budget)
-    if report.stats["omitted_sources"]:
-        view.warnings.append("Some sources did not fit the budget.")
-    return report.text + "".join(f"Note: {clean(w)}\n" for w in view.warnings)
+        text = report.text
+        notes = view.warnings_for(report)
+    return text + "".join(f"Note: {clean(w)}\n" for w in notes)
 
 
 def respond(request, history):

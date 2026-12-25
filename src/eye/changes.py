@@ -28,18 +28,26 @@ def difference(now, then):
             yield item
 
 
+def build_delta(doc, previous, focus=""):
+    current = snapshot(doc)
+    added = list(difference(current, previous))
+    removed = list(difference(previous, current))
+    rows = ["− " + item for item in removed] + ["+ " + item for item in added]
+    if focus:
+        term = focus.casefold()
+        rows.sort(key=lambda row: term not in row.casefold())
+    message = f"{len(added)} added · {len(removed)} removed" if rows else "No changes"
+    return Document(doc.title, doc.url, "changes", [message, *rows]), len(added), len(removed)
+
+
 def compare(view, previous, budget=None, unlimited=False):
     doc = view.docs[0]
-    current = snapshot(doc)
     if previous is None:
         report = view.report(budget, unlimited)
         report.stats.update(change="baseline", added=0, removed=0)
         return report
-    added = list(difference(current, previous))
-    removed = list(difference(previous, current))
-    rows = ["− " + item for item in removed] + ["+ " + item for item in added]
-    message = f"{len(added)} added · {len(removed)} removed" if rows else "No changes"
-    delta = Document(doc.title, doc.url, "changes", [message, *rows])
+    delta, added, removed = build_delta(doc, previous, "" if unlimited else view.focus)
+    message, *rows = delta.blocks
     # Omission of a sign can reverse the meaning of a change. Only show whole
     # entries and keep the old baseline when a user asks for a short preview.
     before = tokens(full(doc, 1) + "\n")
@@ -50,8 +58,6 @@ def compare(view, previous, budget=None, unlimited=False):
         )
         if available < 0:
             raise EyeError("Budget too small for the change summary. Increase --budget")
-        if view.focus:
-            rows.sort(key=lambda row: view.focus.casefold() not in row.casefold())
         shown = []
         for row in rows:
             cost = tokens(row + "\n") + 1
@@ -70,8 +76,8 @@ def compare(view, previous, budget=None, unlimited=False):
         )
     stats.update(
         change="changed" if rows else "unchanged",
-        added=len(added),
-        removed=len(removed),
+        added=added,
+        removed=removed,
         omitted_changes=omitted,
         before=before,
         budget=target or stats["after"],

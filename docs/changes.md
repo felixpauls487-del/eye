@@ -35,4 +35,4 @@ The example uses 34 tokens for that update compared to 498 for the full document
 
 Snapshots contain plaintext extracted content, named by a hash of the input and read options. Use this feature only with documents you want to retain. The default folder is `%LOCALAPPDATA%\eye\snapshots` on Windows or `~/.local/state/eye/snapshots` on other platforms. Set `EYE_STATE_DIR` to choose a different parent. Removing a snapshot resets that baseline. Ordinary reads do not create snapshots.
 
-The MCP tool `eye_changes` keeps an independent in-memory baseline for up to eight inputs. It has no access to these files.
+The MCP tool `eye_changes` keeps independent in-memory baselines for up to eight inputs. It has no access to these files. For large comparisons, [follow the cursor and confirm the final page](agents.md#reading-large-changes).

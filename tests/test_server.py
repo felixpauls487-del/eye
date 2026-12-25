@@ -1,4 +1,5 @@
 import asyncio
+import re
 import sys
 from collections import OrderedDict
 
@@ -7,6 +8,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from eye import engine, server
+from eye.compact import tokens
+from eye.net import EyeError
 from eye.read import Document
 
 
@@ -36,6 +39,9 @@ def test_sdk_roundtrip():
         ("eye_search", {"query": "x", "limit": True}),
         ("eye_changes", {"url": "https://example.org", "budget": 0}),
         ("eye_read", {"url": "https://example.org", "render": True}),
+        ("eye_read", {"url": "https://example.org", "cursor": "wrong-tool"}),
+        ("eye_changes", {"url": "https://example.org", "ack": True}),
+        ("eye_changes", {"url": "https://example.org", "cursor": "a", "ack": "b"}),
     ],
 )
 def test_bad_input(name, args):
@@ -62,3 +68,146 @@ def test_mcp_comparison_is_session_local(monkeypatch):
     assert "No changes" in server.invoke("eye_changes", args, state)
     assert "Baseline" in server.invoke("eye_changes", args, OrderedDict())
     assert server.respond({"jsonrpc": "2.0", "method": "notifications/initialized"}, state) is None
+
+
+def marker(reply, name):
+    return re.search(rf"^Note: .* {name}=([A-Za-z0-9_-]+)$", reply, re.M)[1]
+
+
+def test_paged_changes_freeze_and_ack(monkeypatch):
+    url = "https://example.org"
+    blocks = ["Old"]
+    reads = []
+
+    def read(url, pages):
+        reads.append(url)
+        return Document("Doc", url, "page", blocks.copy())
+
+    monkeypatch.setattr(engine, "read", read)
+    state = OrderedDict()
+
+    def call(**extra):
+        return server.invoke("eye_changes", {"url": url, "budget": 8000, **extra}, state)
+
+    assert "Baseline" in call()
+    blocks[:] = [f"Paragraph {i} changed today." for i in range(3000)]
+    expected = ["− Old", *("+ " + row for row in blocks)]
+    reply = call()
+    blocks.append("Changed during review")
+    received = []
+    for _ in range(10):
+        text = reply.split("Note: ")[0]
+        assert tokens(text) <= 8000 and "--full" not in reply
+        received.extend(text.splitlines()[3:])
+        if "ack=" in reply:
+            break
+        cursor = marker(reply, "cursor")
+        reply = call(cursor=cursor)
+        assert call(cursor=cursor) == reply
+    assert received == expected
+    assert len(reads) == 2
+    ack = marker(reply, "ack")
+    assert "Baseline updated" in call(ack=ack)
+    assert len(reads) == 2
+    with pytest.raises(EyeError, match="expired"):
+        call(ack=ack)
+    assert call().splitlines()[3:] == ["+ Changed during review"]
+    assert "No changes" in call()
+
+
+@pytest.mark.parametrize("sign", ["+", "−"])
+def test_oversized_change_preserves_text_and_sign(monkeypatch, sign):
+    body = "Пример 😀 с пробелами " * 1400 + "END"
+    assert tokens(body) > 8000
+    blocks = ["constant"]
+    if sign == "−":
+        blocks.append(body)
+    monkeypatch.setattr(
+        engine, "read", lambda url, pages: Document("Doc", url, "page", blocks.copy())
+    )
+    state = OrderedDict()
+    args = {"url": "https://example.org", "budget": 8000}
+    server.invoke("eye_changes", args, state)
+    blocks[:] = ["constant", body] if sign == "+" else ["constant"]
+    reply = server.invoke("eye_changes", args, state)
+    parts = []
+    for _ in range(10):
+        text = reply.split("Note: ")[0]
+        assert tokens(text) <= 8000
+        part = text.split("\n", 3)[3]
+        assert part.startswith(sign + " ") and part.endswith("\n")
+        assert "Split entry 1" in reply
+        parts.append(part[2:-1])
+        if "ack=" in reply:
+            assert "ends here" in reply
+            break
+        assert "continues" in reply
+        cursor = marker(reply, "cursor")
+        reply = server.invoke("eye_changes", {**args, "cursor": cursor}, state)
+    assert "".join(parts) == body
+    server.invoke("eye_changes", {**args, "ack": marker(reply, "ack")}, state)
+    assert "No changes" in server.invoke("eye_changes", args, state)
+
+
+def test_interrupted_comparison_and_cursor_scope(monkeypatch):
+    blocks = ["Old"]
+    reads = []
+
+    def read(url, pages):
+        reads.append((url, pages))
+        return Document("Doc", url, "pdf", blocks.copy())
+
+    monkeypatch.setattr(engine, "read", read)
+    state = OrderedDict()
+    args = {"url": "https://example.org", "pages": "1", "budget": 48, "focus": "key"}
+    server.invoke("eye_changes", args, state)
+    blocks[:] = [f"Row {i}" for i in range(80)] + ["key phrase"]
+    first = server.invoke("eye_changes", args, state)
+    assert first.splitlines()[3] == "+ key phrase"
+    cursor = marker(first, "cursor")
+    resume = {**args, "cursor": cursor}
+    for wrong in [{"url": "https://other.org"}, {"pages": "2"}, {"budget": 90}, {"focus": "x"}]:
+        with pytest.raises(EyeError):
+            server.invoke("eye_changes", {**resume, **wrong}, state)
+    with pytest.raises(EyeError):
+        server.invoke("eye_changes", resume, OrderedDict())
+    with pytest.raises(EyeError):
+        server.invoke("eye_changes", {**args, "ack": cursor}, state)
+    assert len(reads) == 2
+    # Starting over without a cursor must compare against the last accepted version.
+    blocks[:] = ["Final"]
+    assert server.invoke("eye_changes", args, state).splitlines()[3:] == ["− Old", "+ Final"]
+    with pytest.raises(EyeError):
+        server.invoke("eye_changes", resume, state)
+    assert len(reads) == 3
+
+
+def test_last_page_needs_ack_and_eviction_expires_it(monkeypatch):
+    blocks = ["Old"]
+    monkeypatch.setattr(
+        engine, "read", lambda url, pages: Document("Doc", url, "page", blocks.copy())
+    )
+    args = {"url": "https://example.org", "budget": 48}
+    state = OrderedDict()
+
+    def read_to_end():
+        reply = server.invoke("eye_changes", args, state)
+        for _ in range(20):
+            if "ack=" in reply:
+                return marker(reply, "ack")
+            more = {"url": args["url"], "cursor": marker(reply, "cursor")}
+            reply = server.invoke("eye_changes", more, state)
+        pytest.fail("Comparison did not finish")
+
+    server.invoke("eye_changes", args, state)
+    blocks[:] = ["New passage " * 50]
+    old_ack = read_to_end()
+    new_ack = read_to_end()
+    assert new_ack != old_ack
+    with pytest.raises(EyeError, match="expired"):
+        server.invoke("eye_changes", {**args, "ack": old_ack}, state)
+    for i in range(8):
+        server.invoke("eye_changes", {"url": f"https://example.org/{i}"}, state)
+    assert len(state) == 8
+    with pytest.raises(EyeError, match="expired"):
+        server.invoke("eye_changes", {**args, "ack": new_ack}, state)
