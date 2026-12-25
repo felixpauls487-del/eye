@@ -6,7 +6,9 @@ import pytest
 
 from eye import agents, cli
 from eye.desk import Desk
+from eye.engine import View
 from eye.net import EyeError
+from eye.read import Document
 
 
 @pytest.fixture
@@ -89,6 +91,37 @@ def test_list_and_ask(endpoint, capsys):
     system, user = body["messages"]
     assert system["role"] == "system" and "Use short sentences." in system["content"]
     assert user["content"].startswith("Когда?") and "demo://maps" in user["content"]
+
+
+@pytest.mark.parametrize("limited, failed", [(True, False), (True, True), (False, False)])
+def test_ask_source_warnings(profiles, monkeypatch, capsys, limited, failed):
+    docs = [
+        Document("Long " * 100, "https://a.org", "page", ["First"]),
+        Document("Short", "https://b.org", "page", ["Second"]),
+    ]
+    view = View(docs, warnings=["source 3: offline"] if failed else [])
+    monkeypatch.setattr(cli, "gather", lambda args: view)
+
+    def send(request):
+        warnings = capsys.readouterr().err
+        assert warnings.count("1 source(s) omitted") == int(limited)
+        assert ("source 3: offline" in warnings) == failed
+        if not limited:
+            assert not warnings
+        assert ("https://a.org" in request.context) != limited
+        assert "https://b.org" in request.context
+        return "answer"
+
+    monkeypatch.setattr(agents, "send", send)
+    args = ["topic", "--agent", "ollama", "--model", "local", "--ask", "Compare", "--json"]
+    args.extend(["-b", "40"] if limited else ["--full"])
+    assert cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "agent": "ollama",
+        "model": "local",
+        "text": "answer",
+    }
+    assert len(view.warnings) == int(failed)
 
 
 def test_messages_protocol(endpoint):

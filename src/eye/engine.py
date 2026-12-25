@@ -25,6 +25,13 @@ class View:
             budget = 42
         return render(self.docs, self.focus, budget, full)
 
+    def warnings_for(self, report):
+        notes = self.warnings.copy()
+        omitted = report.stats["omitted_sources"]
+        if omitted:
+            notes.append(f"{omitted} source(s) omitted to fit budget")
+        return notes
+
     def links(self, limit, focus=""):
         links = {}
         for doc in self.docs:

@@ -215,7 +215,7 @@ def run(args, ui, p):
             view = gather(args)
             report = view.report(args.budget, args.full)
             context = report.text
-            for note in view.warnings:
+            for note in view.warnings_for(report):
                 ui.message(note)
             if args.stats:
                 ui.stats(report.stats)

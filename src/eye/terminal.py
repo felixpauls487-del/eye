@@ -117,10 +117,7 @@ class Terminal:
         print(line, file=sys.stderr)
 
     def show(self, view, report, *, as_json=False, stats=False):
-        notes = view.warnings.copy()
-        omitted = report.stats["omitted_sources"]
-        if omitted:
-            notes.append(f"{omitted} source(s) omitted to fit budget")
+        notes = view.warnings_for(report)
         if as_json:
             sources = [
                 {"id": i, "title": d.title, "url": d.url, "source": d.source}

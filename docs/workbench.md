@@ -56,7 +56,7 @@ Copy [the sample](../examples/agents.json) to `~/.config/eye/agents.json` or spe
 
 ### Scripts
 
-**`--ask` sends immediately**, including any supplied file, pipe or web excerpt. The following example makes a request to a running local server.
+**`--ask` sends immediately**, including any supplied file, pipe or web excerpt. Before sending, eye reports source failures and the number of sources omitted to fit the budget on stderr. The JSON answer keeps the same fields. The following example makes a request to a running local server.
 
 ```sh
 eye --agent ollama --model llama3.2 --demo --ask "When does the map expire?" --json
@@ -89,6 +89,6 @@ The JSON answer contains `agent`, `model` and `text`. `--budget` limits the sour
 - `/ask вопрос`, `/brief`, `/compare` и `/tasks` передают содержимое стола, а при пустом столе используют текущую выжимку. Проверьте материалы после открытия другой статьи.
 - `/chat` включает и выключает диалог. Из контекста уходят только закреплённые материалы и последние три пары вопрос–ответ для выбранных профиля и модели. `/reset` очищает этот контекст диалога. Предыдущие экраны могут остаться в истории навигации.
 - Проверьте адрес и весь текст через PgDn. `Ctrl+G` отправляет запрос. Esc отменяет предпросмотр. После отправки Esc только прекращает ожидание ответа. У внешних сервисов возможны расходы.
-- Для скриптов `eye --agent ollama --model llama3.2 --demo --ask "Когда обновлять карту?" --json` отправляет запрос **сразу, без подтверждения**. Входной файл или текст из конвейера тоже попадёт в запрос. Лимит `--budget` относится к выжимке. Стоимость у провайдера зависит также от модели, истории, инструкций и ответа.
+- Для скриптов `eye --agent ollama --model llama3.2 --demo --ask "Когда обновлять карту?" --json` отправляет запрос **сразу, без подтверждения**. Входной файл или текст из конвейера тоже попадёт в запрос. Перед отправкой eye сообщает в stderr об ошибках чтения и количестве источников, которые не поместились в лимит. Лимит `--budget` относится к выжимке. Стоимость у провайдера зависит также от модели, истории, инструкций и ответа.
 
 Перед выходом сохраните нужный текст через `/save`. Стол и диалоги хранятся в памяти сеанса. Правила хранения данных у внешних провайдеров могут отличаться.
