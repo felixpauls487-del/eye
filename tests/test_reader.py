@@ -81,6 +81,59 @@ def test_local_file(tmp_path):
         read_input(io.BytesIO(b"\x00bin\x00"))
 
 
+@pytest.mark.parametrize(
+    "items, expected",
+    [
+        ("<li>One <em>two</em>.</li><li>Three</li>", ["One two.", "Three"]),
+        ("<li><p>First</p><p>Second</p></li>", ["First", "Second"]),
+        ("<li>X<ul><li>X</li></ul>X</li>", ["X", "X", "X"]),
+        (
+            "<li><div>Before<ul><li>Inside</li></ul>After</div></li>",
+            ["Before", "Inside", "After"],
+        ),
+        (
+            "<li>A<ul><li>B<ol><li>C</li></ol>D</li><li>E</li></ul>F</li>",
+            ["A", "B", "C", "D", "E", "F"],
+        ),
+        (
+            "<li>Pre<em>fix</em><p>First</p>between<p>Second</p>post<b>fix</b>.</li>",
+            ["Prefix", "First", "between", "Second", "postfix."],
+        ),
+    ],
+)
+def test_list_block_order(items, expected):
+    doc = parse(Response("https://example.org", f"<ul>{items}</ul>", "text/html"))
+    assert doc.blocks == expected
+
+
+def test_list_links_and_focus():
+    detail = "word " * 100
+    html = (
+        '<main><nav><a href="/skip">Skip</a></nav><ol>'
+        '<li>For <a href="/v2">version 2</a> only.'
+        f"<ul><li>{detail}</li></ul>"
+        'Go <a href="/next">next</a>.'
+        "<table><tr><td>A</td><td>B</td></tr></table>"
+        "<pre>call()</pre>Done</li></ol></main>"
+    )
+    doc = parse(Response("https://example.org", html, "text/html"))
+    assert doc.blocks == [
+        "For version 2 only.",
+        detail.strip(),
+        "Go next.",
+        "A | B",
+        "~~~\ncall()\n~~~",
+        "Done",
+    ]
+    assert doc.links == [
+        ("version 2", "https://example.org/v2"),
+        ("next", "https://example.org/next"),
+    ]
+    report = render([doc], "version 2", 40)
+    assert report.stats["before"] > 40 >= report.stats["after"]
+    assert "For version 2 only." in report.text
+
+
 def test_links():
     html = """<nav><a href="/skip">Nav</a></nav><main>
     <a href="#toc">Here</a><a href="/help">Help</a>

@@ -38,6 +38,28 @@ def test_snapshot_uses_full_text(tmp_path, monkeypatch, capsys):
     assert run("--changes")["stats"]["change"] == "unchanged"
 
 
+def test_nested_list_full_and_changes(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("EYE_STATE_DIR", str(tmp_path / "state"))
+    path = tmp_path / "rules.html"
+    html = "<ul><li>Version 2<ul><li>Enable X</li></ul>Done</li></ul>"
+
+    def run(*args):
+        assert cli.main(["--file", str(path), "--json", *args]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    path.write_text(html, encoding="utf-8")
+    full = run("--full")
+    assert set(full) == {"text", "sources", "warnings", "stats"}
+    assert full["text"].splitlines()[2:] == ["Version 2", "Enable X", "Done"]
+    assert run("--changes")["stats"]["change"] == "baseline"
+
+    path.write_text(html.replace("Version 2", "Version 3"), encoding="utf-8")
+    diff = run("--changes")
+    assert diff["stats"]["added"] == diff["stats"]["removed"] == 1
+    assert diff["text"].splitlines()[3:] == ["− Version 2", "+ Version 3"]
+    assert run("--changes")["stats"]["change"] == "unchanged"
+
+
 def test_partial_preview_does_not_advance(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("EYE_STATE_DIR", str(tmp_path / "state"))
     path = tmp_path / "notes.txt"

@@ -7,7 +7,7 @@ from textwrap import wrap
 from urllib.parse import urljoin, urlsplit
 from xml.etree.ElementTree import ParseError
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
@@ -112,6 +112,25 @@ def html_page(response):
             tag.replace_with(" ")
     blocks = []
     selector = "h1,h2,h3,h4,h5,h6,p,pre,li,dt,dd,tr,blockquote,figcaption"
+    # Give each inline run its own block, leaving nested lists and tables in place.
+    boundaries = set(selector.split(",")) | {"ul", "ol", "table"}
+    pending = main.select("li")
+    while pending:
+        item = pending.pop()
+        if not item.select_one(selector):
+            continue
+        paragraph = None
+        for child in list(item.children):
+            if isinstance(child, Tag) and child.name in boundaries:
+                paragraph = None
+            elif isinstance(child, Tag) and child.select_one(selector):
+                pending.append(child)
+                paragraph = None
+            elif paragraph is None:
+                paragraph = child.wrap(soup.new_tag("p"))
+            else:
+                paragraph.append(child)
+
     for tag in main.select(selector):
         if tag.name != "pre" and tag.select_one(selector):
             continue
