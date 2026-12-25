@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.13"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -23,9 +23,46 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install ".[dev]"
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: python -m pytest -q
-      - run: eye --version
-      - run: eye --demo --json
+      - name: Check Eye
+        shell: bash
+        run: &check |
+          python -c "import platform; print(platform.python_version(), platform.machine())"
+          python -m pip install ".[dev]"
+          ruff check .
+          ruff format --check .
+          python -m pytest -q
+          eye --version
+          eye --demo --json
+
+  # Request one Mac per architecture. Both Python versions use the same runner.
+  macos:
+    name: macOS 26 (${{ matrix.arch }}, Python 3.10 + 3.13)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            arch: arm64
+          - os: macos-26-intel
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          architecture: ${{ matrix.arch }}
+      - name: Check Eye on Python 3.10
+        shell: bash
+        run: *check
+      - uses: actions/setup-python@v5
+        id: py313
+        if: ${{ !cancelled() }}
+        with:
+          python-version: "3.13"
+          architecture: ${{ matrix.arch }}
+      - name: Check Eye on Python 3.13
+        if: ${{ !cancelled() && steps.py313.outcome == 'success' }}
+        shell: bash
+        run: *check
