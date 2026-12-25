@@ -258,7 +258,7 @@ def run(args, ui, p):
     if args.changes:
         from .changes import show_changes
 
-        show_changes(view, args, ui)
+        return show_changes(view, args, ui)
     elif interactive:
         from .shell import Session, interact
 
@@ -282,7 +282,7 @@ def main(argv=None):
         return 0
     ui = Terminal(args.plain or args.json)
     try:
-        run(args, ui, p)
+        return run(args, ui, p) or 0
     except EyeError as exc:
         if args.json:
             print(json.dumps({"error": clean(str(exc))}, ensure_ascii=False))
@@ -293,4 +293,3 @@ def main(argv=None):
         return 0
     except KeyboardInterrupt:
         return 130
-    return 0

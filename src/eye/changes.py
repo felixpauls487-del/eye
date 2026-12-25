@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from collections import Counter
+from contextlib import suppress
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -102,17 +103,18 @@ def load(path):
     raise EyeError(f"Unreadable baseline at {path}")
 
 
-def store(path, data):
+def stage_snapshot(path, data):
     temp = None
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as f:
             temp = Path(f.name)
             json.dump(data, f, ensure_ascii=False)
-        temp.replace(path)
+        return temp
     except OSError as exc:
         if temp:
-            temp.unlink(missing_ok=True)
+            with suppress(OSError):
+                temp.unlink()
         raise EyeError("Cannot store baseline. Check EYE_STATE_DIR") from exc
 
 
@@ -121,8 +123,25 @@ def show_changes(view, args, ui):
     source = str(Path(args.file).resolve()) if args.file else args.target[0]
     path = state_path(json.dumps([source, args.pages, args.ocr, args.render, doc.source]))
     report = compare(view, load(path), args.budget, args.full)
+    if report.stats["change"] == "baseline":
+        view.warnings.append("First read. Repeat this command to see changes.")
+    temp = None
     if not report.stats.get("omitted_changes"):
-        store(path, snapshot(doc))
-        if report.stats["change"] == "baseline":
-            view.warnings.append("Baseline saved locally. Repeat this command to see changes.")
-    ui.show(view, report, as_json=args.json, stats=args.stats)
+        temp = stage_snapshot(path, snapshot(doc))
+    # Terminal.show flushes stdout. Never consume a diff on a failed write.
+    action = "write changes"
+    try:
+        ui.show(view, report, as_json=args.json, stats=args.stats)
+        if temp is not None:
+            action = "save baseline"
+            temp.replace(path)
+            temp = None
+    except OSError as exc:
+        # Output may already contain a JSON report. Keep errors off stdout.
+        ui.message(f"Cannot {action} ({type(exc).__name__}). Baseline unchanged.", error=True)
+        return 1
+    finally:
+        if temp is not None:
+            with suppress(OSError):
+                temp.unlink()
+    return 0

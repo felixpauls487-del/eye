@@ -29,7 +29,7 @@ The example uses 34 tokens for that update compared to 498 for the full document
 - Title and passage comparisons ignore moves and whitespace differences. Duplicate counts matter. Rearranging steps or changing indentation alone does not appear in the comparison. Use a file diff for exact source code changes.
 - A replacement shows up as one removed and one added block. The default change budget is 1,200 tokens. Focus terms move matching changes up. When the report cannot show every block intact, eye tells you how many are missing and keeps the previous baseline. Repeat with `--full` to review all changes and advance it.
 - JSON adds `stats.change` (baseline, changed or unchanged), `added`, `removed` and, after the first read, `omitted_changes`. The savings comparison uses the current full text, including its citation.
-- Each successful complete comparison replaces one snapshot. This is not an archive. Avoid concurrent writes to the same snapshot.
+- Eye replaces the snapshot only after writing and flushing the complete report. If output fails or the replacement fails, the previous snapshot remains available for retry. Check the exit code even if you received JSON. A late failure returns 1 and writes a diagnostic to stderr. Avoid concurrent writes to the same snapshot.
 
 ## Local storage
 

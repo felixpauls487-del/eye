@@ -1,4 +1,7 @@
+import io
 import json
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -80,6 +83,49 @@ def test_tiny_budget_fails_before_write():
     view = View([Document("Example", "https://example.org", "page", ["body"])])
     with pytest.raises(EyeError, match="Budget"):
         compare(view, snapshot(view.docs[0]), budget=2)
+
+
+def test_snapshot_preparation_failure_returns_one_json_error(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "terms.txt"
+    path.write_text("Example")
+    monkeypatch.setenv("EYE_STATE_DIR", str(path))
+    assert cli.main(["--file", str(path), "--changes", "--json"]) == 1
+    assert "baseline" in json.loads(capsys.readouterr().out)["error"]
+
+
+@pytest.mark.parametrize("failure", ["write", "flush", "replace"])
+@pytest.mark.parametrize("initial", [True, False])
+def test_failed_delivery_keeps_baseline(tmp_path, monkeypatch, capsys, failure, initial):
+    root = tmp_path / "state"
+    monkeypatch.setenv("EYE_STATE_DIR", str(root))
+    path = tmp_path / "terms.txt"
+    args = ["--file", str(path), "--changes", "--json"]
+    if not initial:
+        path.write_text("Old")
+        assert cli.main(args) == 0
+        capsys.readouterr()
+    path.write_text("New")
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+    def fail(*args):
+        raise BrokenPipeError if failure == "write" else OSError
+
+    stream = io.StringIO()
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "stdout", stream)
+        patch.setattr(Path if failure == "replace" else stream, failure, fail)
+        assert cli.main(args) == 1
+    assert "baseline" in capsys.readouterr().err.lower()
+    if failure == "replace":
+        assert "text" in json.loads(stream.getvalue())
+    assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert cli.main(args) == 0
+    retry = json.loads(capsys.readouterr().out)
+    assert retry["stats"]["change"] == ("baseline" if initial else "changed")
+    if not initial:
+        assert "− Old" in retry["text"] and "+ New" in retry["text"]
+    assert cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["stats"]["change"] == "unchanged"
 
 
 @pytest.mark.parametrize("args", [["query"], ["-"], ["--demo"], ["https://example.org", "--links"]])
