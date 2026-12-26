@@ -483,14 +483,19 @@ class Window(QWidget):
     def poll(self):
         if self.loading is not None and self.loading.done():
             future, self.loading = self.loading, None
+            base, self.base = self.base, []
             try:
                 new, notes = future.result()
             except Exception as exc:
                 self.status.clear()
                 self.controls()
-                self.warn(str(exc) if isinstance(exc, EyeError) else type(exc).__name__)
+                message = str(exc) if isinstance(exc, EyeError) else type(exc).__name__
+                if self.view and not self.report:
+                    self.schedule(0)
+                    self.view.warnings.append(message)
+                self.warn(message)
             else:
-                self.items = self.base + new
+                self.items = base + new
                 self.notes = notes
                 self.example = False
                 self.urls.clear()
@@ -558,6 +563,9 @@ class Window(QWidget):
         self.debounce.stop()
         self.queued = False
         self.items = []
+        self.base = []
+        self.previous_origin = None
+        self.saved_view = None
         self.selected = None
         self.report = self.view = None
         self.example = False
@@ -649,7 +657,7 @@ class Window(QWidget):
             self.warn(str(exc))
         else:
             self.show_context()
-            self.status.setText(self.t("Snapshot saved", "Снимок сохранён"))
+            self.saved_view = self.view
 
     def sync_budget(self):
         for n, preset in self.presets.items():
@@ -706,6 +714,9 @@ class Window(QWidget):
         self.slider.blockSignals(False)
         display(self.preview, report)
         self.status.clear()
+        if self.saved_view is self.view:
+            self.status.setText(self.t("Snapshot saved", "Снимок сохранён"))
+        self.saved_view = None
         change = stats.get("change")
         if change == "baseline":
             info = self.t(

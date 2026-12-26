@@ -123,7 +123,8 @@ def test_frozen_diff_and_explicit_commit(tmp_path, capsys):
     assert report.stats["removed"] == 1 and report.stats["added"] == 2
     visual = article(report, "")
     assert "− first" in visual.plain and "+ second" in visual.plain
-    assert any("#983" in str(s.style) or "#ffa4aa" in str(s.style) for s in visual.spans)
+    assert any("#ffa4aa" in str(s.style) for s in visual.spans)
+    assert any("#88f5cf" in str(s.style) for s in visual.spans)
     old = session.current.view
     assert load(identity)[-1] == "first"
     session.submit("/context")

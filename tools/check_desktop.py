@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
-from PySide6.QtGui import QDropEvent
+from PySide6.QtGui import QDropEvent, QFontMetrics
 from PySide6.QtWidgets import QApplication
 
 from eye import __version__, _native
@@ -33,13 +33,22 @@ def wait(app, window):
     raise TimeoutError(window.warning.text())
 
 
-def test_window(root, app):
+def test_window(root, app, *, screenshots=False):
     window = Window("ru")
+    if screenshots:
+        window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     window.show()
-    pictures = Path("desktop-preview")
-    pictures.mkdir(exist_ok=True)
+
+    def capture(name):
+        if screenshots:
+            metrics = QFontMetrics(window.copy_button.font())
+            assert all(metrics.inFont(c) for c in "EyeВбуфердляИ")
+            pictures = Path("desktop-preview")
+            pictures.mkdir(exist_ok=True)
+            assert window.grab().save(str(pictures / f"{name}.png"))
+
     app.processEvents()
-    assert window.grab().save(str(pictures / "welcome.png"))
+    capture("welcome")
     window.demo_button.click()
     sample = wait(app, window)
     assert sample.stats["after"] <= 128 and "demo://maps" in sample.text
@@ -47,11 +56,15 @@ def test_window(root, app):
     change = wait(app, window)
     assert change.stats["added"] == change.stats["removed"] == 1
     assert "14 days" in window.preview.toPlainText()
-    assert window.grab().save(str(pictures / "changes.png"))
+    capture("changes")
     window.context.click()
     window.presets[0].click()
     assert wait(app, window).stats["saved_pct"] == 0
-    assert window.grab().save(str(pictures / "context.png"))
+    capture("context")
+    if screenshots:
+        window.close()
+        print("Verified native desktop rendering and Cyrillic glyphs")
+        return
     window.clear.click()
     first = root / "example file.txt"
     first.write_text("\n".join(f"Line {n} about water" for n in range(1500)), encoding="utf-8")
@@ -125,11 +138,15 @@ def test_window(root, app):
 
 
 if __name__ == "__main__":
-    assert os.environ.get("QT_QPA_PLATFORM") == "offscreen"
+    native = sys.argv[1:] == ["--screenshots"]
+    if native:
+        assert os.environ.get("GITHUB_ACTIONS") == "true" and sys.platform == "win32"
+    else:
+        assert os.environ.get("QT_QPA_PLATFORM") == "offscreen"
     assert _native.available()
     with TemporaryDirectory() as temp:
         os.environ["EYE_STATE_DIR"] = temp
         app = QApplication(["eye-desktop"])
-        assert app.platformName() == "offscreen"
+        assert app.platformName() == ("windows" if native else "offscreen")
         app.setStyle("Fusion")
-        test_window(Path(temp), app)
+        test_window(Path(temp), app, screenshots=native)

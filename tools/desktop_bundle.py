@@ -4,10 +4,43 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from importlib import metadata
 from pathlib import Path
 
 from windows_bundle import notices
+
+
+def verify_window(path):
+    """Wait for the packaged app's own main window, then close it normally."""
+    import ctypes
+    from ctypes import wintypes
+
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user.FindWindowW.restype = wintypes.HWND
+    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    proc = subprocess.Popen([path, "--lang", "ru"])
+    try:
+        until = time.monotonic() + 60
+        while proc.poll() is None and time.monotonic() < until:
+            hwnd = user.FindWindowW(None, "Eye Desktop")
+            if hwnd:
+                owner = wintypes.DWORD()
+                user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+                if owner.value == proc.pid:
+                    assert user.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+                    assert proc.wait(timeout=30) == 0
+                    print("Verified packaged desktop window opened and closed")
+                    return
+            time.sleep(0.25)
+        raise RuntimeError(f"Missing desktop window, exit code {proc.poll()}")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=10)
+
 
 if __name__ == "__main__":
     if sys.platform != "win32" or os.getenv("GITHUB_ACTIONS") != "true":
@@ -60,6 +93,6 @@ if __name__ == "__main__":
         f"Eye sources: https://github.com/felixpauls487-del/eye/tree/v{version}\n",
         encoding="utf8",
     )
-    check = subprocess.run([folder / "Eye-Desktop.exe", "--help"], timeout=60, check=True)
+    verify_window(folder / "Eye-Desktop.exe")
     archive = shutil.make_archive("dist/eye-desktop-windows-x64", "zip", "dist", name)
     print("Packaged", archive, version, qt)
