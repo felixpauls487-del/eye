@@ -8,6 +8,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
     QFont,
+    QFontDatabase,
     QIcon,
     QKeySequence,
     QPainter,
@@ -179,6 +180,14 @@ class Window(QWidget):
     def __init__(self, lang="en"):
         super().__init__()
         self.ru = lang == "ru"
+        if QApplication.platformName() == "windows":
+            # The Windows service desktop can default to a legacy bitmap font.
+            # Prefer a Unicode UI family for the widget tree and document editor.
+            installed = set(QFontDatabase.families())
+            for name in ("Segoe UI", "Arial", "Tahoma", "Microsoft Sans Serif"):
+                if name in installed:
+                    self.setFont(QFont(name))
+                    break
         self.setWindowTitle("Eye Desktop")
         self.setWindowIcon(QIcon(mark(96)))
         self.setObjectName("window")

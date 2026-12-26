@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
-from PySide6.QtGui import QDropEvent, QFontMetrics
+from PySide6.QtGui import QDropEvent, QTextLayout
 from PySide6.QtWidgets import QApplication
 
 from eye import __version__, _native
@@ -33,6 +33,21 @@ def wait(app, window):
     raise TimeoutError(window.warning.text())
 
 
+def check_glyphs(widget):
+    # Validate shaped output including Qt's fallback fonts. The primary
+    # font alone does not determine what a reader sees on screen.
+    text = "Eye В буфер для ИИ"
+    layout = QTextLayout(text, widget.font())
+    layout.beginLayout()
+    line = layout.createLine()
+    line.setLineWidth(1000)
+    layout.endLayout()
+    runs = layout.glyphRuns()
+    glyphs = [glyph for run in runs for glyph in run.glyphIndexes()]
+    print("Desktop fonts", [(run.rawFont().familyName(), list(run.glyphIndexes())) for run in runs])
+    assert len(glyphs) >= len(text.replace(" ", "")) and all(glyphs), glyphs
+
+
 def test_window(root, app, *, screenshots=False):
     window = Window("ru")
     if screenshots:
@@ -41,8 +56,6 @@ def test_window(root, app, *, screenshots=False):
 
     def capture(name):
         if screenshots:
-            metrics = QFontMetrics(window.copy_button.font())
-            assert all(metrics.inFont(c) for c in "EyeВбуфердляИ")
             pictures = Path("desktop-preview")
             pictures.mkdir(exist_ok=True)
             assert window.grab().save(str(pictures / f"{name}.png"))
@@ -62,6 +75,8 @@ def test_window(root, app, *, screenshots=False):
     assert wait(app, window).stats["saved_pct"] == 0
     capture("context")
     if screenshots:
+        check_glyphs(window.copy_button)
+        check_glyphs(window.preview)
         window.close()
         print("Verified native desktop rendering and Cyrillic glyphs")
         return
