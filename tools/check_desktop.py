@@ -56,6 +56,7 @@ def test_window(root, app, *, screenshots=False):
 
     def capture(name):
         if screenshots:
+            app.processEvents()
             pictures = Path("desktop-preview")
             pictures.mkdir(exist_ok=True)
             assert window.grab().save(str(pictures / f"{name}.png"))
@@ -73,7 +74,11 @@ def test_window(root, app, *, screenshots=False):
     window.context.click()
     window.presets[0].click()
     assert wait(app, window).stats["saved_pct"] == 0
+    assert window.value.text() == "Всё" and window.slider.value() == window.slider.maximum()
     capture("context")
+    window.slider.setValue(120)
+    assert wait(app, window).stats["after"] <= 120
+    assert window.value.text() == "120" and not window.full
     if screenshots:
         check_glyphs(window.copy_button)
         check_glyphs(window.preview)
@@ -81,6 +86,7 @@ def test_window(root, app, *, screenshots=False):
         print("Verified native desktop rendering and Cyrillic glyphs")
         return
     window.clear.click()
+    window.presets[0].click()
     first = root / "example file.txt"
     first.write_text("\n".join(f"Line {n} about water" for n in range(1500)), encoding="utf-8")
     pdf = root / "guide.pdf"

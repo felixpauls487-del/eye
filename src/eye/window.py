@@ -170,7 +170,7 @@ def display(editor, report):
                     "#e0f6ec" if plus else "#ffeaeb",
                 )
         elif body:
-            paragraph(body, "#263b47", 16, False, 24)
+            paragraph(body, "#263b47", 16, False, 9)
     cursor.endEditBlock()
     editor.setUpdatesEnabled(True)
     bar.setValue(position)
@@ -365,7 +365,7 @@ class Window(QWidget):
         self.warning.setMaximumHeight(66)
         info = row(paper)
         self.meta = label(info, "", "meta")
-        info.addStretch()
+        info.setStretch(0, 1)
         self.status = label(info, "", "status")
 
         budget = row(right)
@@ -673,11 +673,15 @@ class Window(QWidget):
             preset.setChecked(n == (0 if self.full else self.value.value()))
 
     def set_budget(self, n):
+        if n:
+            n = max(32, n)
         self.full = not n
         self.slider.blockSignals(True)
         self.value.blockSignals(True)
+        self.value.setMinimum(0 if self.full else 32)
+        self.value.setSpecialValueText(self.t("Full", "Всё") if self.full else "")
+        self.value.setValue(n)
         if n:
-            self.value.setValue(n)
             self.slider.setMaximum(max(self.slider.maximum(), n))
         self.slider.setValue(n or self.slider.maximum())
         self.value.blockSignals(False)
