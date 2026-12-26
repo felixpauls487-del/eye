@@ -603,6 +603,8 @@ class EyeApp(App):
                     ("/full", t("all", "всё")),
                     ("Ctrl+Y", t("copy", "в буфер")),
                 ]
+                if self.current.view.baseline_path is None:
+                    pairs = pairs[1:]
         elif self.mode == "home":
             pairs = [("↑↓", t("choose", "выбор")), ("Enter", t("open", "открыть"))] + pairs
         self.put("shortcuts", chips(pairs, self.size.width - 4))
@@ -828,6 +830,8 @@ class EyeApp(App):
         self.execute(value)
 
     def action_copy(self):
+        if self.budget_worker:
+            return self.notice(self.tr("Updating the excerpt…", "Обновляю цитаты…"))
         if self.desk.chat and not self.desk.dialogue:
             return self.notice(self.tr("No reply yet", "Ответов пока нет"))
         if not self.current and not self.desk.chat:

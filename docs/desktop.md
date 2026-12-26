@@ -11,6 +11,8 @@ uv tool install --reinstall "eye-web-cli[desktop] @ https://github.com/felixpaul
 eye-desktop --lang en
 ```
 
+On minimal Linux systems, Qt needs a working desktop display and its graphics libraries. If Qt reports `libEGL.so.1` on Ubuntu, the runtime package is `libegl1`.
+
 1. Try **Example**, drag a file or paste HTTP(S) URLs into the left panel and press Enter. Use Ctrl+O to select files. Add up to five sources, each up to 4 MiB. PDFs require a text layer and up to 60 pages. For scans or longer files use the CLI with OCR or a page range.
 2. Select one document or **All sources**. Type a focus phrase, drag the budget slider or enter an exact number. Eye reuses the loaded text. The count includes source labels. Very small budgets can omit entire sources. Check the warning before copying.
 3. **Copy for AI** (Ctrl+Shift+C) copies the current cited text, including changes when selected. It does not open a chat or send data. The clipboard is shared with other applications. First use of token counting downloads the vocabulary.

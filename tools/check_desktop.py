@@ -1,17 +1,19 @@
 """Exercise the installed desktop offscreen in CI. No live clipboard or user files."""
 
 import os
+import runpy
 import sys
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
-from PySide6.QtGui import QDropEvent, QPainter, QPdfWriter
+from PySide6.QtGui import QDropEvent
 from PySide6.QtWidgets import QApplication
 
 from eye import __version__, _native
 from eye.changes import load
+from eye.read import read_file
 from eye.window import Window, source_values
 
 
@@ -54,11 +56,13 @@ def test_window(root, app):
     first = root / "example file.txt"
     first.write_text("\n".join(f"Line {n} about water" for n in range(1500)), encoding="utf-8")
     pdf = root / "guide.pdf"
-    writer = QPdfWriter(str(pdf))
-    painter = QPainter(writer)
-    painter.drawText(600, 800, "Local PDF fixture")
-    painter.end()
-    del writer
+    # A headless Qt paint device can rasterize glyphs. Reuse the reader's
+    # PDF fixture with an explicit PDF text stream independent of OS fonts.
+    make_pdf = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tests/test_reader.py"))[
+        "make_pdf"
+    ]
+    pdf.write_bytes(make_pdf("Local PDF fixture").getvalue())
+    assert read_file(pdf).blocks == ["[p.1] Local PDF fixture"]
     mime = QMimeData()
     mime.setText("https://example.org/a\nhttps://example.org/b")
     assert source_values(mime) == mime.text().split()
@@ -73,7 +77,7 @@ def test_window(root, app):
     window.dropEvent(event)
     assert event.isAccepted(), window.warning.text()
     both = wait(app, window)
-    assert len(both.docs) == 2 and "[p.1]" in both.text, window.warning.text()
+    assert len(both.docs) == 2 and "[p.1] Local PDF fixture" in both.text, window.warning.text()
     assert not window.diff.isEnabled()
     window.select(0)
     window.presets[2000].click()
