@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 • 2026-12-26
+
+- Open Eye Desktop with the optional Qt interface. Read up to five links and local files, tune the token budget, compare snapshots and copy cited text for AI.
+- Drag the token bar in the terminal reader. Use F9 for a highlighted comparison, then `/accept` to save the reviewed version. Previewing a diff never advances the snapshot.
+- Paste multiple links or quoted file paths into the reader, or run `eye --batch ... --copy`. Scripts can still use the same JSON and noninteractive `--changes` output.
+
 ## 0.5.1 • 2026-12-25
 
 - Choose the OpenAI model explicitly through `OPENAI_MODEL`, `--model` or `/model`. Keep `openai` for Chat Completions or choose `openai-responses`. Read multipart text and report timeouts and rate limits without repeating paid requests.

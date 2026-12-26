@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 from . import __version__, _native, engine
 from .engine import View
@@ -33,6 +34,8 @@ def parser():
   eye https://example.org --changes      compare with your last read
   eye --agents                           list API profiles
   eye --chat                             open the agent conversation
+  eye --desktop                          open the desktop workspace (desktop extra)
+  eye --batch a.pdf b.txt --copy         copy cited context for AI
   eye --demo --json                      inspect compact output
 
 First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
@@ -53,6 +56,7 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
     search.add_argument("--open", type=int, metavar="N", help="read the first N search hits (1–5)")
     read = p.add_argument_group("Read")
     read.add_argument("--file", metavar="PATH", help="local text, HTML, feed or PDF")
+    read.add_argument("--batch", nargs="+", metavar="INPUT", help="open up to five files or URLs")
     read.add_argument("--pages", metavar="A-B", help="PDF page or inclusive range, e.g. 2-5")
     read.add_argument("--links", action="store_true", help="list article or feed links")
     read.add_argument(
@@ -89,6 +93,8 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
         "--ask", metavar="QUESTION", help="send a question and optional cited excerpt to the API"
     )
     out = p.add_argument_group("Output")
+    out.add_argument("--desktop", action="store_true", help="open the desktop workspace")
+    out.add_argument("--copy", action="store_true", help="also copy cited text for AI")
     mode = out.add_mutually_exclusive_group()
     mode.add_argument(
         "-i", "--interactive", action="store_true", help="stay in the terminal reader"
@@ -109,6 +115,26 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
 
 
 def validate(args):
+    if args.desktop:
+        raise EyeError("Use eye --desktop [--lang en|ru] [URLs or files]")
+    if args.copy and (args.ask is not None or args.agents or args.chat or args.interactive):
+        raise EyeError("Use --copy with a one-shot read, or Ctrl+Y inside the reader")
+    if args.batch and (
+        args.target
+        or args.file is not None
+        or args.demo
+        or args.pages
+        or args.ocr
+        or args.render
+        or args.links
+        or args.changes
+        or args.agents
+        or args.chat
+        or args.ask is not None
+        or args.open
+        or args.source != "auto"
+    ):
+        raise EyeError("Use --batch with URLs or paths and output options")
     if args.prompt_key and (args.ask is None or args.agents):
         raise EyeError("--prompt-key requires --ask")
     if args.chat and (
@@ -143,19 +169,14 @@ def validate(args):
     )
     single_url = len(args.target) == 1 and args.target[0].startswith(("https://", "http://"))
     if args.changes and (
-        not direct
-        or args.target == ["-"]
-        or len(args.target) > 1
-        or args.demo
-        or args.links
-        or args.interactive
+        not direct or args.target == ["-"] or len(args.target) > 1 or args.demo or args.links
     ):
-        raise EyeError("--changes needs one direct URL, shortcut or --file, without --links or -i")
+        raise EyeError("--changes needs one direct URL, shortcut or --file, without --links")
     if (
         args.ask is None
         and not args.interactive
         and (args.agent or args.model)
-        and (args.target or args.file or args.demo)
+        and (args.target or args.file or args.demo or args.batch)
     ):
         raise EyeError("Use --agent or --model with --ask or -i")
     if args.ocr and (not (args.file or single_url) or args.links):
@@ -169,6 +190,10 @@ def validate(args):
 
 
 def gather(args):
+    if args.batch:
+        from .intake import batch
+
+        return batch(args.batch, args.focus)
     pages = page_range(args.pages) if args.pages is not None else None
     if args.demo:
         return engine.demo(args.focus)
@@ -194,6 +219,15 @@ def gather(args):
             focus=args.focus,
             pages=pages,
         )
+    if args.file is not None or args.changes:
+        from .changes import snapshot_path
+
+        source = str(Path(args.file).resolve()) if args.file is not None else args.target[0]
+        view.baseline_path = snapshot_path(source, view.docs[0], args.pages, args.ocr, args.render)
+    if args.interactive and args.changes:
+        from .changes import review
+
+        return review(view)
     return view.links(args.limit, args.focus) if args.links else view
 
 
@@ -242,13 +276,21 @@ def show_agents(args, ui):
 
 
 def run(args, ui, p):
+    if args.desktop and args == p.parse_args(
+        ["--desktop", *(["--lang", args.lang] if args.lang else []), "--", *args.target]
+    ):
+        from .desktop import start
+
+        return start(args.target, args.lang)
     validate(args)
     if args.agents:
         return show_agents(args, ui)
     terminal = sys.stdin.isatty() and sys.stdout.isatty()
     if args.chat and (not terminal or os.getenv("TERM") == "dumb" or "NO_COLOR" in os.environ):
         raise EyeError("--chat needs a full-screen terminal. Use --ask for a single question.")
-    empty = not args.target and not args.demo and args.file is None
+    empty = not args.target and not args.demo and args.file is None and not args.batch
+    if args.copy and empty:
+        raise EyeError("--copy needs input")
     if args.ask is not None:
         from .agents import Request, select, send
 
@@ -310,7 +352,7 @@ def run(args, ui, p):
     if not empty:
         with ui.working("Reading sources"):
             view = gather(args)
-    if args.changes:
+    if args.changes and not interactive:
         from .changes import show_changes
 
         return show_changes(view, args, ui)
@@ -319,7 +361,12 @@ def run(args, ui, p):
 
         interact(ui, Session(args.source, args.limit, args.budget, args.full), view)
     else:
-        ui.show(view, view.report(args.budget, args.full), as_json=args.json, stats=args.stats)
+        report = view.report(args.budget, args.full)
+        if args.copy:
+            from .intake import copy_text
+
+            copy_text(report.text)
+        ui.show(view, report, as_json=args.json, stats=args.stats)
 
 
 def main(argv=None):

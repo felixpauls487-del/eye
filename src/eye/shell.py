@@ -5,8 +5,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import engine
+from .changes import Review, review, snapshot_path
 from .compact import Report
 from .engine import View
+from .intake import PATH, batch, copy_text, split_drop
 from .net import EyeError
 from .read import read_file
 from .search import PROVIDERS
@@ -21,6 +23,11 @@ HELP = """  Enter search terms, a URL, gh:owner/repo, yt:VIDEO_ID or r:Python.
   /links [words]   List links from the current article
   /focus [words]   Reselect passages, or clear focus
   /budget 300      Set total tokens (or /budget auto)
+  /batch PATH URL  Open up to five files and URLs together
+  /copy            Copy cited text for AI
+  /changes         Compare this source with its saved snapshot
+  /accept          Save the reviewed version as the new snapshot
+  /context         Leave comparison without saving
   /full            Toggle full extracted text
   /source wiki     Set the search provider
   /file PATH       Read local text, HTML or PDF
@@ -47,7 +54,7 @@ class Session:
         self.future: list[View] = []
 
     def display(self, view, *, push=True):
-        report = view.report(
+        report = view.preview(
             self.budget, self.full or view.docs[0].source in {"desk", "agent", "handoff"}
         )
         if push and self.current:
@@ -90,7 +97,23 @@ class Session:
             self.source = arg
             return False
         if cmd == "/file":
-            self.display(View([read_file(arg.strip('"'))]))
+            value = arg.strip('"')
+            doc = read_file(value)
+            self.display(View([doc], baseline_path=snapshot_path(str(Path(value).resolve()), doc)))
+        elif cmd == "/batch":
+            self.display(batch(split_drop(arg)))
+        elif cmd in ("/changes", "/accept", "/context"):
+            if not self.current:
+                raise EyeError("Read a page or file first")
+            view = self.current.view
+            if cmd == "/changes":
+                self.display(review(view), push=False)
+            elif isinstance(view, Review):
+                if cmd == "/accept":
+                    view.accept(self.current.report)
+                self.display(view.original(), push=False)
+            else:
+                raise EyeError("Use /changes before /accept or /context")
         elif cmd == "/demo":
             self.display(engine.demo())
         elif cmd in ("/back", "/forward"):
@@ -131,6 +154,11 @@ class Session:
         return True
 
     def submit(self, line):
+        if PATH.match(line) and (
+            line.startswith(("file:", '"', "'"))
+            or re.match(r"^(?:[A-Za-z]:[\\/]|\.{1,2}/|/[^ ]*/)", line)
+        ):
+            return self.command("/batch " + line)
         if line.startswith("/"):
             return self.command(line)
         if self.current and re.fullmatch(r"\d{1,2}(?:\s+\d{1,2})*", line):
@@ -166,6 +194,12 @@ def interact(ui, session, initial=None):
                 session.save(filename)
                 ui.message(f"Saved {filename}")
                 continue
+            if line == "/copy":
+                if not session.current:
+                    raise EyeError("Read a page first")
+                copy_text(session.current.report.text)
+                ui.message("Copied for AI")
+                continue
             with ui.working(
                 "Reading"
                 if line.startswith(("/", "http", *engine.PREFIXES)) or line[:1].isdigit()
@@ -189,6 +223,9 @@ def show_screen(ui, session):
     screen = session.current
     print()
     ui.show(screen.view, screen.report, stats=True)
+    if isinstance(screen.view, Review):
+        print(ui.ink("  /accept save snapshot  ·  /context cancel  ·  /full", DIM))
+        return
     can_open = screen.report.docs[0].source in OPENABLE
     hint = (
         "1 open" if can_open else "/links" if any(d.links for d in screen.report.docs) else "/full"

@@ -2,7 +2,7 @@
 
 # eye
 
-**Search the web, collect notes and work with AI agents in one terminal.**
+**Turn web pages and documents into cited context on the desktop or in a terminal.**
 
 [![tests](https://github.com/felixpauls487-del/eye/actions/workflows/test.yml/badge.svg)](https://github.com/felixpauls487-del/eye/actions/workflows/test.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-53d8b0)](LICENSE)
@@ -11,6 +11,14 @@
 [Download for Windows](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) · [Русский](README.ru.md) · [Benchmarks](docs/benchmark.md) · [API profiles](docs/workbench.md) · [MCP](docs/agents.md)
 
 </div>
+
+## Eye Desktop
+
+[Windows x64 desktop ZIP](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-desktop-windows-x64.zip) · [Setup and controls](docs/desktop.md)
+
+Extract the ZIP and open `Eye-Desktop.exe`. Drop up to five links, text PDFs or other documents, move the token slider and click **Copy for AI**. Select one source and choose **Changes** to review additions and removals against the same snapshots used by the CLI.
+
+In the terminal, try `eye -i --demo`. Drag the bar below the reader, press F9 to compare versions and Ctrl+Y to copy. For a single command use `eye --batch report.pdf https://example.org --budget 2000 --copy`.
 
 ![eye with search, notes and API profiles](docs/terminal.png)
 
@@ -69,24 +77,24 @@ A partial diff keeps the old baseline so you can retry with `--full`. [How compa
 With [uv](https://docs.astral.sh/uv/) installed, try a single command without installing eye globally.
 
 ```sh
-uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip eye -i --demo
+uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.2.zip eye -i --demo
 ```
 
 Keep the `eye` command on your PATH with either installer.
 
 ```sh
-uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip
+uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.2.zip
 # or
-pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip
+pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.2.zip
 ```
 
 **Windows x64** users can download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
 
-Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.1.zip`.
+Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.2.zip`.
 
 ### Rust acceleration
 
-Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.5.1) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc 2.34+). Run `eye --version` to check for `(Rust)`.
+Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.5.2) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc 2.34+). Run `eye --version` to check for `(Rust)`.
 
 The source commands above and the `any.whl` package use portable Python. If the native library fails to load, eye uses Python automatically. Set `EYE_PURE_PYTHON=1` to force that mode. Both paths keep the same ranking, budget, snapshot and JSON formats.
 

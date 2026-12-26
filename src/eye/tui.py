@@ -12,7 +12,9 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Input, OptionList, Static
 
 from . import __version__, agents
+from .changes import Review
 from .desk import TASKS, Desk
+from .intake import PATH, WEB, copy_text, slider_limit, sources, split_drop
 from .menu import Choice, choices, language
 from .net import EyeError
 from .presentation import (
@@ -36,11 +38,77 @@ from .shell import OPENABLE, Session
 
 
 class Query(Input):
+    def on_paste(self, event):
+        if self.value or self.app.desk.chat:
+            return
+        raw = event.text.strip()
+        if raw.startswith(WEB) or PATH.match(raw):
+            if raw.startswith("/") and raw.split(" ", 1)[0] in ("/file", "/batch"):
+                return
+            try:
+                values = split_drop(raw)
+                sources(values)
+            except EyeError as exc:
+                if raw.startswith("/") and "/" not in raw[1:].split(" ", 1)[0]:
+                    return
+                self.app.notice(str(exc))
+            else:
+                line = "/batch " + " ".join('"' + v + '"' for v in values)
+                if len(line) <= self.max_length and not any('"' in v for v in values):
+                    self.app.action_fill(line)
+                else:
+                    self.app.notice(self.app.tr("Input too long", "Слишком длинный ввод"))
+            event.prevent_default()
+            event.stop()
+
     def check_consume_key(self, key, character):
         # Leave Space available to the results list only at an empty prompt.
         if key == "space" and not self.value and self.app.mode == "results":
             return False
         return super().check_consume_key(key, character)
+
+
+class BudgetBar(Static):
+    dragging = False
+
+    def adjust(self, event):
+        fraction = (event.screen_x - self.region.x) / max(1, self.track - 1)
+        self.app.adjust_budget(round(32 + (self.limit - 32) * min(1, max(0, fraction))))
+        event.stop()
+
+    def on_mouse_down(self, event):
+        if event.button == 1 and event.x < self.track:
+            self.capture_mouse()
+            self.dragging = True
+            self.adjust(event)
+
+    def on_mouse_move(self, event):
+        if self.dragging:
+            self.adjust(event)
+
+    def on_mouse_up(self, event):
+        if self.dragging:
+            self.dragging = False
+            self.release_mouse()
+            self.adjust(event)
+
+    def show_budget(self, screen, width, ru):
+        stats = screen.report.stats
+        self.track = max(7, min(width - 22, 42))
+        self.limit = slider_limit(stats["before"])
+        pos = max(
+            0,
+            min(
+                self.track - 1, round((self.track - 1) * (stats["budget"] - 32) / (self.limit - 32))
+            ),
+        )
+        bar = Text("━" * pos + "●", MINT, no_wrap=True, overflow="ellipsis")
+        bar.append("─" * (self.track - pos - 1), "#486481")
+        bar.append(f"  {stats['budget']:,} ", "bold " + WHITE)
+        bar.append("ток." if ru else "tokens", MUTED)
+        if width >= 64:
+            bar.append("  Alt+−/=", SKY)
+        self.update(bar)
 
 
 class SecretInput(Input):
@@ -70,6 +138,9 @@ class EyeApp(App):
             ("f1", "fill('/')"),
             ("f2", "fill('/source ')"),
             ("f3", "fill('/budget ')"),
+            ("alt+minus", "nudge(-1)"),
+            ("alt+equals", "nudge(1)"),
+            ("f9", "changes"),
             ("f4", "desk"),
             ("f5", "key"),
             ("f6", "fill('/agent ')"),
@@ -109,6 +180,9 @@ class EyeApp(App):
         self.sending = None
         self.busy = False
         self.ticket = 0
+        self.budget_generation = 0
+        self.budget_target = None
+        self.budget_worker = False
         self.menu = []
         self.marked = set()
         self.mode = ""
@@ -140,6 +214,7 @@ class EyeApp(App):
                     yield Static(id="article", markup=False)
             yield Static(id="notice", markup=False)
             yield Static(id="meter")
+            yield BudgetBar(id="slider")
         yield Static(id="shortcuts")
 
     def on_mount(self):
@@ -293,6 +368,14 @@ class EyeApp(App):
         )
         self.reader.display = split or not self.options.display
         self.query_one("#meter").display = mode in ("read", "results", "chat")
+        slider = self.query_one(BudgetBar)
+        slider.display = mode == "read" and current.view.docs[0].source not in (
+            "agent",
+            "handoff",
+            "desk",
+        )
+        if slider.display:
+            slider.show_budget(current, int(frame.styles.width.value) - 6, self.ru)
         caption = Text()
         if mode in ("home", "menu"):
             caption.append(
@@ -398,6 +481,14 @@ class EyeApp(App):
             caption.append(
                 self.tr("Reply", "Ответ") if is_answer else self.tr("Reader", "Чтение"), LILAC
             )
+            if isinstance(current.view, Review):
+                caption = Text(self.tr("Changes", "Изменения"), style="bold " + LILAC)
+                stats = current.report.stats
+                if stats["change"] == "baseline":
+                    caption.append(self.tr("   First snapshot", "   Первый снимок"), GOLD)
+                else:
+                    caption.append(f"  +{stats['added']}", MINT)
+                    caption.append(f"  −{stats['removed']}", "#ff999f")
             if current.view.focus:
                 caption.append("   " + current.view.focus, SKY)
             self.page_text = article(current.report, current.view.focus)
@@ -487,6 +578,9 @@ class EyeApp(App):
             ] + pairs
         elif self.mode == "read":
             pairs = [
+                ("Ctrl+Y", t("copy for AI", "в буфер для ИИ")),
+                ("F9", t("changes", "изменения")),
+                ("F3", t("budget", "бюджет")),
                 ("Esc", t("back", "назад")),
                 ("Ctrl+F", t("find", "найти")),
                 ("Ctrl+D", t("pin", "на стол")),
@@ -502,6 +596,13 @@ class EyeApp(App):
                 ]
             if self.find:
                 pairs = [("↑↓", t("matches", "совпадения")), ("Esc", t("close", "закрыть"))]
+            elif isinstance(self.current.view, Review):
+                pairs = [
+                    ("/accept", t("save snapshot", "принять")),
+                    ("F9", t("close", "закрыть")),
+                    ("/full", t("all", "всё")),
+                    ("Ctrl+Y", t("copy", "в буфер")),
+                ]
         elif self.mode == "home":
             pairs = [("↑↓", t("choose", "выбор")), ("Enter", t("open", "открыть"))] + pairs
         self.put("shortcuts", chips(pairs, self.size.width - 4))
@@ -582,6 +683,56 @@ class EyeApp(App):
     def action_language(self):
         self.lang = "en" if self.ru else "ru"
         self.paint()
+
+    def action_changes(self):
+        if self.mode == "read":
+            self.execute("/context" if isinstance(self.current.view, Review) else "/changes")
+
+    def action_nudge(self, direction):
+        if self.mode == "read" and self.query_one(BudgetBar).display:
+            limit = self.query_one(BudgetBar).limit
+            old = self.budget_target or self.current.report.stats["budget"]
+            self.adjust_budget(max(32, min(limit, old + direction * max(8, limit // 40))))
+
+    def adjust_budget(self, target):
+        if self.busy or self.mode != "read":
+            return
+        self.budget_target = target
+        self.budget_generation += 1
+        if self.budget_worker:
+            return
+        self.budget_worker = True
+
+        async def update():
+            try:
+                while self.budget_target is not None:
+                    await asyncio.sleep(0.035)
+                    if self.budget_target is None or self.mode != "read":
+                        break
+                    budget, self.budget_target = self.budget_target, None
+                    generation = self.budget_generation
+                    old = self.current
+                    try:
+                        report = await asyncio.to_thread(old.view.preview, budget)
+                    except EyeError as exc:
+                        if generation == self.budget_generation:
+                            self.notice(str(exc))
+                        continue
+                    if (
+                        generation == self.budget_generation
+                        and old is self.current
+                        and self.mode == "read"
+                    ):
+                        self.session.budget = budget
+                        self.session.full = False
+                        self.session.current = replace(old, report=report)
+                        self.paint()
+                        self.notice(" · ".join(old.view.warnings_for(report)))
+            finally:
+                self.budget_target = None
+                self.budget_worker = False
+
+        self.run_worker(update())
 
     def action_mark(self):
         i = self.options.highlighted or 0
@@ -681,16 +832,14 @@ class EyeApp(App):
             return self.notice(self.tr("No reply yet", "Ответов пока нет"))
         if not self.current and not self.desk.chat:
             return
-        import pyperclip
-
         try:
             if self.desk.chat:
-                pyperclip.copy(self.desk.dialogue[-1][1])
+                copy_text(self.desk.dialogue[-1][1])
                 self.notice(self.tr("Reply copied", "Ответ скопирован"), MINT)
             else:
-                pyperclip.copy(self.current.report.text)
-                self.notice(self.tr("Copied with sources", "Текст и ссылки скопированы"), MINT)
-        except (pyperclip.PyperclipException, OSError):
+                copy_text(self.current.report.text)
+                self.notice(self.tr("Copied for AI", "Контекст для ИИ скопирован"), MINT)
+        except EyeError:
             self.notice(
                 self.tr(
                     "Clipboard unavailable. Use /save", "Буфер обмена недоступен. Используй /save"
@@ -752,6 +901,8 @@ class EyeApp(App):
             )
 
     def execute(self, line):
+        self.budget_generation += 1
+        self.budget_target = None
         cmd, _, arg = line.partition(" ")
         arg = arg.strip()
         self.notice("")
@@ -774,6 +925,10 @@ class EyeApp(App):
                 "/forward",
                 "/home",
                 "/file",
+                "/batch",
+                "/changes",
+                "/accept",
+                "/context",
                 "/demo",
                 "/desk",
                 "/links",
@@ -791,6 +946,10 @@ class EyeApp(App):
                 self.marked.clear()
             elif cmd == "/lang":
                 return self.action_language()
+            elif cmd == "/accept":
+                self.session.command(line)
+                self.reveal()
+                return self.notice(self.tr("Snapshot saved", "Снимок сохранён"), MINT)
             elif cmd == "/copy":
                 self.action_copy()
             elif cmd == "/save":
@@ -979,9 +1138,9 @@ class EyeApp(App):
         if self.mode == "read":
             pos = self.places.get(id(current.view), (0, 0))[1]
             self.call_after_refresh(self.reader.scroll_to, y=pos, animate=False)
-        warnings = current.view.warnings.copy()
+        warnings = current.view.warnings_for(current.report)
         if current.report.stats["omitted_sources"]:
-            warnings.append(
-                self.tr("Some results exceed the budget", "Часть результатов не влезла в лимит")
+            warnings[-1] = self.tr(
+                "Some results exceed the budget", "Часть результатов не влезла в лимит"
             )
         self.notice(" · ".join(warnings))

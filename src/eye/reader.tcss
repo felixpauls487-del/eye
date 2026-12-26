@@ -58,6 +58,8 @@ Screen {
 #article { height: auto; width: 100%; }
 #notice {height: auto; max-height: 2; color: #f5c77b; padding: 0 1; }
 #meter { height: 1; margin: 1 0; }
+#slider { height: 1; margin-bottom: 1; }
+Screen.small #slider { margin-bottom: 0; }
 #shortcuts {
     height: 1; padding: 0 2;
     background: #152131; color: #a7bad2;

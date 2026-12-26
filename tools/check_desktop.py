@@ -1,0 +1,131 @@
+"""Exercise the installed desktop offscreen in CI. No live clipboard or user files."""
+
+import os
+import sys
+import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+from PySide6.QtGui import QDropEvent, QPainter, QPdfWriter
+from PySide6.QtWidgets import QApplication
+
+from eye import __version__, _native
+from eye.changes import load
+from eye.window import Window, source_values
+
+
+def wait(app, window):
+    until = time.monotonic() + 35
+    while time.monotonic() < until:
+        app.processEvents()
+        if (
+            window.loading is None
+            and window.rendering is None
+            and not window.debounce.isActive()
+            and not window.queued
+        ):
+            assert window.report is not None, window.warning.text()
+            return window.report
+        time.sleep(0.012)
+    raise TimeoutError(window.warning.text())
+
+
+def test_window(root, app):
+    window = Window("ru")
+    window.show()
+    pictures = Path("desktop-preview")
+    pictures.mkdir(exist_ok=True)
+    app.processEvents()
+    assert window.grab().save(str(pictures / "welcome.png"))
+    window.demo_button.click()
+    sample = wait(app, window)
+    assert sample.stats["after"] <= 128 and "demo://maps" in sample.text
+    window.diff.click()
+    change = wait(app, window)
+    assert change.stats["added"] == change.stats["removed"] == 1
+    assert "14 days" in window.preview.toPlainText()
+    assert window.grab().save(str(pictures / "changes.png"))
+    window.context.click()
+    window.presets[0].click()
+    assert wait(app, window).stats["saved_pct"] == 0
+    assert window.grab().save(str(pictures / "context.png"))
+    window.clear.click()
+    first = root / "example file.txt"
+    first.write_text("\n".join(f"Line {n} about water" for n in range(1500)), encoding="utf-8")
+    pdf = root / "guide.pdf"
+    writer = QPdfWriter(str(pdf))
+    painter = QPainter(writer)
+    painter.drawText(600, 800, "Local PDF fixture")
+    painter.end()
+    del writer
+    mime = QMimeData()
+    mime.setText("https://example.org/a\nhttps://example.org/b")
+    assert source_values(mime) == mime.text().split()
+    mime.setUrls([QUrl.fromLocalFile(str(value)) for value in (first, pdf)])
+    event = QDropEvent(
+        QPointF(100, 80),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    window.dropEvent(event)
+    assert event.isAccepted(), window.warning.text()
+    both = wait(app, window)
+    assert len(both.docs) == 2 and "[p.1]" in both.text, window.warning.text()
+    assert not window.diff.isEnabled()
+    window.select(0)
+    window.presets[2000].click()
+    small = wait(app, window)
+    assert small.stats["after"] <= 2000
+    window.slider.setValue(8000)
+    assert not window.copy_button.isEnabled()
+    large = wait(app, window)
+    assert small.stats["after"] < large.stats["after"] <= 8000
+    window.slider.setValue(1800)
+    window.slider.setValue(320)
+    window.focus_field.setText("Line 1193")
+    final = wait(app, window)
+    assert final.stats["after"] <= 320 and "1193" in final.text
+    window.copy_button.click()
+    assert app.clipboard().text() == final.text
+    window.diff.click()
+    assert wait(app, window).stats["change"] == "baseline"
+    path = window.view.baseline_path
+    assert not path.exists()
+    window.accept.click()
+    wait(app, window)
+    before = load(path)
+    first.write_text("Only this line remains.")
+    window.diff.click()
+    wait(app, window)
+    window.reload.click()
+    preview = wait(app, window)
+    assert preview.stats["omitted_changes"] and not window.accept.isEnabled()
+    assert load(path) == before
+    window.presets[0].click()
+    assert wait(app, window).stats["removed"] == 1500
+    window.accept.click()
+    wait(app, window)
+    assert load(path)[-1] == "Only this line remains."
+    window.remove.click()
+    assert wait(app, window).docs[0].source == "pdf"
+    window.close()
+    print(
+        "Verified desktop",
+        __version__,
+        sys.platform,
+        "text, PDF, drop, focus, budget, snapshot, diff, clipboard",
+    )
+
+
+if __name__ == "__main__":
+    assert os.environ.get("QT_QPA_PLATFORM") == "offscreen"
+    assert _native.available()
+    with TemporaryDirectory() as temp:
+        os.environ["EYE_STATE_DIR"] = temp
+        app = QApplication(["eye-desktop"])
+        assert app.platformName() == "offscreen"
+        app.setStyle("Fusion")
+        test_window(Path(temp), app)

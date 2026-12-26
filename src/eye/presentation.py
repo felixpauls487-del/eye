@@ -52,7 +52,7 @@ def meter(report, width, ru):
     before, after = stats["before"], stats["after"]
     line = Text(no_wrap=True, overflow="ellipsis")
     if width >= 55:
-        used = max(1, round(14 * after / before))
+        used = min(14, max(1, round(14 * after / before)))
         line.append("━" * used, MINT)
         line.append("─" * (14 - used) + "  ", "#385067")
     unit = "ток." if ru else "tokens"
@@ -60,7 +60,7 @@ def meter(report, width, ru):
         line.append(f"{before:,} → ", MUTED)
     line.append(f"{after:,} {unit}", "bold " + WHITE)
     if before != after:
-        line.append(f"   −{stats['saved_pct']:.1f}%", MINT)
+        line.append(f"   {-stats['saved_pct']:+.1f}%", MINT)
     if width >= 68:
         line.append("   ·   cl100k_base", MUTED)
     return line
@@ -109,6 +109,12 @@ def article(report, focus, index=None):
         text.append(doc.title, style="bold " + WHITE)
         text.append(f"  ·  {doc.source}\n", style=LILAC)
         text.append(url, style=SKY)
+        if doc.source == "changes":
+            text.append("\n\n" + doc.blocks[0], "bold " + WHITE)
+            for row in doc.blocks[1:]:
+                style = "#88f5cf on #123931" if row.startswith("+ ") else "#ffa4aa on #412631"
+                text.append("\n" + row, style)
+            continue
         if body:
             text.append("\n\n")
             block = Text(body, style="#d3deed")

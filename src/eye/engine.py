@@ -3,10 +3,12 @@
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import cached_property
 from importlib.resources import files
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from .compact import render, words
+from .compact import Selection, render, words
 from .net import EyeError, Response
 from .read import Document, parse, read
 from .search import collect, search
@@ -19,6 +21,16 @@ class View:
     docs: list[Document]
     focus: str = ""
     warnings: list[str] = field(default_factory=list)
+    baseline_path: Path | None = None
+
+    @cached_property
+    def selection(self):
+        return Selection(self.docs, self.focus)
+
+    def preview(self, budget=None, full=False):
+        if budget is None and self.docs[0].url == "demo://maps":
+            budget = 42
+        return self.selection.report(budget, full)
 
     def report(self, budget=None, full=False):
         if budget is None and self.docs[0].url == "demo://maps":
@@ -88,7 +100,12 @@ def fetch_pages(urls, results=None, pages=None):
                 notes.append(note)
     if not docs:
         raise EyeError(" | ".join(notes))
-    return View(docs, warnings=notes)
+    view = View(docs, warnings=notes)
+    if len(urls) == 1 and not pages and not results and not notes:
+        from .changes import snapshot_path
+
+        view.baseline_path = snapshot_path(urls[0], docs[0])
+    return view
 
 
 def open_results(results, focus):
@@ -136,6 +153,10 @@ def lookup(items, *, source="auto", limit=5, count=None, focus="", pages=None):
         ):
             raise EyeError("Pass up to 5 URLs or shortcuts. Use --focus for terms")
         view = fetch_pages([expand(x) for x in dict.fromkeys(items)], pages=pages)
+        if view.baseline_path and len(items) == 1 and items[0].startswith(PREFIXES):
+            from .changes import snapshot_path
+
+            view.baseline_path = snapshot_path(items[0], view.docs[0])
         view.focus = focus
         return view
     if pages:

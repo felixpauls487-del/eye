@@ -40,6 +40,10 @@ jobs:
           EYE_PURE_PYTHON=1 python -m pytest -q tests/test_changes.py tests/test_reader.py tests/test_native.py
           eye --version
           eye --demo --json
+          if python -c "import sys; sys.exit(sys.version_info[:2] != (3, 13))"; then
+            python -m pip install "${wheel[0]}[desktop]"
+            QT_QPA_PLATFORM=offscreen python tools/check_desktop.py
+          fi
       - uses: actions/upload-artifact@v7
         if: matrix.python == '3.13'
         with:
@@ -60,6 +64,12 @@ jobs:
         with:
           name: wheel-portable
           path: portable/*.whl
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: matrix.os == 'windows-latest' && matrix.python == '3.13'
+        with:
+          name: desktop-preview
+          path: desktop-preview/*.png
           if-no-files-found: error
 
   # Request one Mac per architecture. Both Python versions use the same runner.
@@ -128,4 +138,30 @@ jobs:
           path: |
             dist/*.exe
             dist/NOTICES.txt
+          if-no-files-found: error
+
+  windows-desktop:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel-windows-latest
+          path: wheel
+      - name: Package the windowed desktop
+        shell: bash
+        run: |
+          wheels=(wheel/*.whl)
+          python -m pip install "${wheels[0]}[desktop]" "pyinstaller>=6.11,<7"
+          python tools/desktop_bundle.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-desktop
+          path: dist/eye-desktop-windows-x64.zip
           if-no-files-found: error

@@ -27,12 +27,16 @@ COMMANDS = (
     ("/demo", "Try the sample article", "Открыть пример статьи"),
     ("/source ", "Choose a search provider", "Выбрать источник поиска"),
     ("/budget ", "Set a token limit", "Задать лимит токенов"),
+    ("/batch ", "Open files and URLs", "Открыть файлы и ссылки"),
+    ("/changes", "Review changes", "Показать изменения"),
+    ("/accept", "Accept snapshot", "Принять снимок"),
+    ("/context", "Close comparison", "Закрыть сравнение"),
     ("/file ", "Open a local file", "Открыть локальный файл"),
     ("/find ", "Find text in the reader", "Найти в тексте"),
     ("/focus ", "Rank passages by topic", "Отобрать фрагменты по теме"),
     ("/full", "Toggle full text", "Полный текст или выжимка"),
     ("/links", "Browse outgoing links", "Ссылки на странице"),
-    ("/copy", "Copy text and citations", "Скопировать текст со ссылками"),
+    ("/copy", "Copy for AI", "В буфер для ИИ"),
     ("/save ", "Save to a new .txt or .md", "Сохранить в новый .txt или .md"),
     ("/back", "Go back", "Назад"),
     ("/forward", "Go forward", "Вперёд"),
@@ -63,6 +67,8 @@ BUDGETS = (
     ("400", "Short read", "Краткая выжимка"),
     ("800", "Details and examples", "Детали и примеры"),
     ("1500", "Extended context", "Расширенный контекст"),
+    ("2000", "Long read", "Длинный текст"),
+    ("8000", "Large context", "Большой контекст"),
 )
 
 

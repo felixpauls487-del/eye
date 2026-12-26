@@ -5,11 +5,13 @@ import json
 import os
 from collections import Counter
 from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from . import _native
 from .compact import full, render, tokens
+from .engine import View
 from .net import EyeError
 from .read import Document
 
@@ -102,6 +104,10 @@ def state_path(identity):
     return root / "snapshots" / (name + ".json")
 
 
+def snapshot_path(source, doc, pages=None, ocr=None, rendered=False):
+    return state_path(json.dumps([source, pages, ocr, rendered, doc.source]))
+
+
 def load(path):
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -129,13 +135,68 @@ def stage_snapshot(path, data):
         raise EyeError("Cannot store baseline. Check EYE_STATE_DIR") from exc
 
 
+@dataclass
+class Review(View):
+    """A frozen comparison. Moving a slider must never write a snapshot."""
+
+    previous: list[str] | None = None
+
+    def original(self):
+        return View(self.docs, self.focus, self.warnings.copy(), self.baseline_path)
+
+    def preview(self, budget=None, full=False):
+        if self.previous is not None:
+            return compare(self.original(), self.previous, budget, full)
+        report = super().preview(budget, full)
+        report.stats.update(change="baseline", added=0, removed=0)
+        return report
+
+    def warnings_for(self, report):
+        notes = super().warnings_for(report)
+        if report.stats.get("omitted_changes"):
+            notes.append("Incomplete comparison. Use /full or increase the budget.")
+        return notes
+
+    def accept(self, report):
+        if report.stats.get("omitted_changes") or "change" not in report.stats:
+            raise EyeError("Review all changes before saving the snapshot")
+        path = self.baseline_path
+        if not path:
+            raise EyeError("No snapshot for this source")
+        temp = stage_snapshot(path, snapshot(self.docs[0]))
+        try:
+            if load(path) != self.previous:
+                raise EyeError("The snapshot has changed. Review again before saving")
+            temp.replace(path)
+        except OSError as exc:
+            raise EyeError("Could not save the snapshot") from exc
+        finally:
+            with suppress(OSError):
+                temp.unlink()
+
+
+def review(view):
+    if len(view.docs) == 1 and view.docs[0].url == "demo://maps":
+        old = [line.replace("30 days", "14 days") for line in snapshot(view.docs[0])]
+        return Review(view.docs, view.focus, ["Sample comparison"], previous=old)
+    if not view.baseline_path or len(view.docs) != 1:
+        raise EyeError("Open one direct URL or local file to compare versions")
+    return Review(
+        view.docs, view.focus, view.warnings.copy(), view.baseline_path, load(view.baseline_path)
+    )
+
+
 def show_changes(view, args, ui):
     doc = view.docs[0]
     source = str(Path(args.file).resolve()) if args.file else args.target[0]
-    path = state_path(json.dumps([source, args.pages, args.ocr, args.render, doc.source]))
+    path = snapshot_path(source, doc, args.pages, args.ocr, args.render)
     report = compare(view, load(path), args.budget, args.full)
     if report.stats["change"] == "baseline":
         view.warnings.append("First read. Repeat this command to see changes.")
+    if getattr(args, "copy", False):
+        from .intake import copy_text
+
+        copy_text(report.text)
     temp = None
     if not report.stats.get("omitted_changes"):
         temp = stage_snapshot(path, snapshot(doc))

@@ -129,23 +129,60 @@ def window(piece, target, remaining):
     return prefix + left + fragment + right + suffix
 
 
-def excerpt(doc, index, limit, focus):
-    original = full(doc, index)
-    if tokens(original) <= limit and len(set(doc.blocks)) == len(doc.blocks):
-        return original
+class Selection:
+    """Per-view cache. Never keep document text in a process-wide cache."""
+
+    def __init__(self, docs, focus):
+        self.docs = docs
+        self.focus = focus
+        self.originals = [full(d, i) for i, d in enumerate(docs, 1)]
+        self.before = tokens("\n\n".join(self.originals) + "\n")
+        self.ranking = {}
+        self.lengths = {}
+        self.complete = {}
+
+    def report(self, budget=None, unlimited=False):
+        return render(self.docs, self.focus, budget, unlimited, selection=self)
+
+
+def excerpt(doc, index, limit, focus, selection=None):
+    key = id(doc)
+    if selection is not None:
+        if (key, index) not in selection.complete:
+            original = full(doc, index)
+            selection.complete[key, index] = (
+                len(set(doc.blocks)) == len(doc.blocks),
+                tokens(original),
+            )
+        unique, count = selection.complete[key, index]
+        if unique and count <= limit:
+            return full(doc, index)
+    elif tokens(full(doc, index)) <= limit and len(set(doc.blocks)) == len(doc.blocks):
+        return full(doc, index)
     label = header(doc, index)
     remaining = limit - tokens(label) - 1
     if remaining < 3:
         return ""
     chosen = []
     target = words(focus)
-    for _, i, piece in ranked(doc.blocks, focus):
+    if selection is not None:
+        if key not in selection.ranking:
+            selection.ranking[key] = ranked(doc.blocks, focus)
+        rows = selection.ranking[key]
+    else:
+        rows = ranked(doc.blocks, focus)
+    for _, i, piece in rows:
         if remaining < 3:
             break
-        ids = encoding().encode_ordinary(piece)
-        if len(ids) + 1 <= remaining:
+        if selection is None:
+            cost = tokens(piece) + 1
+        else:
+            if (key, i) not in selection.lengths:
+                selection.lengths[key, i] = tokens(piece) + 1
+            cost = selection.lengths[key, i]
+        if cost <= remaining:
             chosen.append((i, piece))
-            remaining -= len(ids) + 1
+            remaining -= cost
         elif not chosen and remaining >= 8:
             fragment = window(piece, target, remaining)
             if fragment:
@@ -159,9 +196,12 @@ def excerpt(doc, index, limit, focus):
     return "" if any(doc.blocks) else label
 
 
-def render(docs, focus="", budget=None, unlimited=False):
-    originals = [full(d, i) for i, d in enumerate(docs, 1)]
-    before = tokens("\n\n".join(originals) + "\n")
+def render(docs, focus="", budget=None, unlimited=False, *, selection=None):
+    if selection is None:
+        originals = [full(d, i) for i, d in enumerate(docs, 1)]
+        before = tokens("\n\n".join(originals) + "\n")
+    else:
+        originals, before = selection.originals, selection.before
     if unlimited:
         budget = before
     elif budget is None:
@@ -177,7 +217,7 @@ def render(docs, focus="", budget=None, unlimited=False):
             share = left // (len(docs) - i)
             label = header(doc, len(used) + 1)
             share = min(left, max(share, tokens(label) + 16))
-            part = excerpt(doc, len(used) + 1, share, focus)
+            part = excerpt(doc, len(used) + 1, share, focus, selection)
             if part and tokens("\n\n".join([*output, part]) + "\n") <= budget:
                 used.append(doc)
                 output.append(part)
