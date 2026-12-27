@@ -128,6 +128,17 @@ RULES = tuple(
         (r"This file has (\d+) lines", "", r"Строк в файле: \1"),
         (r"This file is empty", "", "Файл пуст"),
         (
+            r"Stack Overflow refused the request, probably its daily limit\. Try again later",
+            "",
+            "Stack Overflow отклонил запрос. Возможно, исчерпан дневной лимит. Попробуйте позже",
+        ),
+        (
+            r"This question does not exist or was deleted",
+            "",
+            "Такого вопроса нет, или его удалили",
+        ),
+        (r"This answer does not exist or was deleted", "", "Такого ответа нет, или его удалили"),
+        (
             r"Nothing on the page matches the focus",
             "",
             "На странице ничего не найдено по теме",

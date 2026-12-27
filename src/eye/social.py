@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlencode
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
+from .answers import answer_link
 from .net import EyeError, check_url, get
 from .packages import package_page
 from .read import Document, clean
@@ -216,6 +217,7 @@ READERS = (
     reddit_link,
     github_page,
     package_page,
+    answer_link,
 )
 
 

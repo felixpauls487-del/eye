@@ -17,7 +17,7 @@ SKIP |= {"Clipboard unavailable. Try /save or redirect the output"}
 # Caught by its own reader and never shown.
 INTERNAL = {"Not a diff"}
 SKIP |= INTERNAL
-MODULES = "net pdf read intake engine search social compact changes extras desk agents repos packages".split()
+MODULES = "net pdf read intake engine search social compact changes extras desk agents repos packages answers".split()
 
 
 def messages(modules=MODULES, skip=SKIP):

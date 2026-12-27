@@ -3,7 +3,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from eye import answers, engine, social
+from eye import answers, engine
 from eye.compact import render
 from eye.net import EyeError, Response
 from eye.read import Document
@@ -40,7 +40,7 @@ def question(count, **extra):
 
 @pytest.fixture
 def serve(monkeypatch):
-    """Answer API paths from a table. Until the hook is in social.py, add the reader here."""
+    """Answer API paths from a table."""
     pages, seen = {}, []
 
     def get(url):
@@ -53,8 +53,6 @@ def serve(monkeypatch):
         return Response(url, json.dumps({"items": pages.get(path, [])}), "application/json")
 
     monkeypatch.setattr(answers, "get", get)
-    if answers.answer_link not in social.READERS:
-        monkeypatch.setattr(social, "READERS", (*social.READERS, answers.answer_link))
     return pages, seen
 
 
