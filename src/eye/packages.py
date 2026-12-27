@@ -13,6 +13,13 @@ SHORTCUTS = {
 }
 EXAMPLES = "Use pypi:httpx, npm:zod or crate:serde"
 LISTED = 40
+LONG = (
+    "Dependencies",
+    "Peer dependencies",
+    "Optional dependencies",
+    "Optional extras",
+    "Features",
+)
 
 
 def package_url(value):
@@ -81,14 +88,18 @@ def document(name, registry, url, version, facts, links, body, pinned):
     state = next((key for key in ("Yanked", "Deprecated") if facts.get(key)), "")
     title = f"{name} {version} · {registry}" + (f" · {state.lower()}" if state else "")
     rows = [f"{'Version' if pinned else 'Latest version'}: {version}"]
-    rows += [f"{key}: {value}" for key, value in facts.items() if value]
+    # Lists can be long, so they follow the facts that always fit.
+    order = sorted(facts, key=lambda key: key in LONG)
+    rows += [f"{key}: {facts[key]}" for key in order if facts[key]]
     found = {}
     for label, link in links:
         link = re.sub(r"^git\+|\.git$", "", str(link or "")).replace("git://", "https://")
         if link.startswith(("https://", "http://")):
             found.setdefault(link, clean(str(label)))
-    # One block per fact. A long list of dependencies must not push the others out.
-    blocks = rows + [f"{label}: {link}" for link, label in found.items()]
+    # One passage of facts outranks a stray README sentence in a small budget.
+    blocks = ["\n".join(rows)]
+    if found:
+        blocks.append("\n".join(f"{label}: {link}" for link, label in found.items()))
     return Document(
         title, url, "package", blocks + body, [(label, link) for link, label in found.items()]
     )

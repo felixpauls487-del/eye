@@ -76,7 +76,8 @@ def test_pypi_picks_the_newest_final_release(monkeypatch):
     text = "\n".join(doc.blocks)
     assert "Latest version: 2.0.10\nReleased: 2026-11-26" in text
     assert "Known vulnerabilities: CVE-2026-1 (fixed in 2.0.11)\n" in text
-    assert "Dependencies: anyio>=4, idna\nOptional extras: http2\nLicense: MIT License" in text
+    assert "License: MIT License\nSummary: A demo client.\nDependencies: anyio>=4, idna\n" in text
+    assert "Optional extras: http2" in text
     assert "badge" not in text and "javascript" not in text
     assert doc.blocks[-3:] == ["Demo", "Text.", "~~~\npip install demo\n~~~"]
     assert doc.links == [("Docs", "https://demo.example/")]
@@ -96,9 +97,11 @@ def test_links_keep_their_version(monkeypatch):
     )
     doc = page("https://pypi.org/project/demo/1.0/")
     assert doc.title == "demo 1.0 · PyPI · yanked"
-    assert doc.blocks[:2] == ["Version: 1.0", "Yanked: Broken"]
+    assert doc.blocks[0].startswith("Version: 1.0\nYanked: Broken\n")
     assert doc.url == "https://pypi.org/project/demo/1.0/"
-    assert page("https://www.npmjs.com/package/zod/v/3.22.0").blocks[0] == "Version: 3.22.0"
+    assert (
+        page("https://www.npmjs.com/package/zod/v/3.22.0").blocks[0].startswith("Version: 3.22.0\n")
+    )
 
 
 def test_scoped_npm_package(monkeypatch):
@@ -132,16 +135,16 @@ def test_scoped_npm_package(monkeypatch):
     doc = page("npm:@types/node")
     assert doc.title == "@types/node 26.6.12 · npm · deprecated"
     assert doc.url == "https://www.npmjs.com/package/@types/node"
-    assert doc.blocks == [
+    assert doc.blocks[0].split("\n") == [
         "Latest version: 26.6.12",
         "Deprecated: Use another package",
         "Released: 2026-12-10",
         "Requires Node: >=18",
-        "Dependencies: undici-types ~8.9.0",
         "Includes types: yes",
         "License: MIT",
-        "Repository: https://github.com/types/node",
+        "Dependencies: undici-types ~8.9.0",
     ]
+    assert doc.blocks[1:] == ["Repository: https://github.com/types/node"]
 
 
 def crate_pages(**version):
@@ -167,7 +170,7 @@ def test_crate_without_and_with_readme(monkeypatch):
     serve(monkeypatch, pages)
     doc = page("crate:serde")
     assert doc.title == "serde 1.0.2 · crates.io"
-    assert doc.blocks == [
+    assert doc.blocks[0].split("\n") == [
         "Latest version: 1.0.2",
         "Released: 2026-12-08",
         "Requires Rust: 1.71",
@@ -229,6 +232,17 @@ def test_version_and_dependencies_survive_a_small_budget(monkeypatch):
     assert "demo 2.0 · PyPI" in text and "Dependencies: anyio>=4, idna" in text
     text = render([page("npm:big")], "unrelated", 300).text
     assert "big 5.0.0 · npm" in text and "Dependencies: package-number-0 ^0.0.0" in text
+
+
+def test_facts_outrank_the_readme_with_several_packages(monkeypatch):
+    story = "It is acceptable to file an issue here, but many more eyes watch the other channels. "
+    serve(
+        monkeypatch,
+        {"https://pypi.org/pypi/demo/2.0/json": project("2.0", description=story * 40)},
+    )
+    docs = [page("https://pypi.org/project/demo/2.0/") for _ in range(3)]
+    text = render(docs, budget=330).text
+    assert text.count("Dependencies: anyio>=4, idna") == text.count("License: MIT License") == 3
 
 
 def test_versions_are_compared_as_numbers():
