@@ -207,6 +207,15 @@ class Terms(QSyntaxHighlighter):
                 self.setFormat(start, size, self.style)
 
 
+def code_font():
+    """Windows still names Courier New as its fixed font. Prefer the ones editors use."""
+    installed = set(QFontDatabase.families())
+    default = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
+    if default != "Courier New":
+        return default
+    return next((name for name in ("Cascadia Mono", "Consolas") if name in installed), default)
+
+
 class Reader(QTextEdit):
     """Literal text in a centered column. Long documents load without blocking input."""
 
@@ -234,7 +243,7 @@ class Reader(QTextEdit):
         self.timer = QTimer(self)
         self.timer.setInterval(0)
         self.timer.timeout.connect(self.step)
-        self.mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
+        self.mono = code_font()
 
     def resizeEvent(self, event):
         side = 22 if self.wide else max(26, (self.width() - COLUMN) // 2)
@@ -335,6 +344,7 @@ class Reader(QTextEdit):
             "kicker": (c["accent"], 12, 650, 4, None),
             "title": (c["text"], 23, 700, 3, None),
             "url": (c["sky"], 13, 400, 16, None),
+            "place": (c["muted"], 12, 400, 2, None),
             "body": (c["body"], 16, 400, 10, None),
             "gap": (c["body"], 16, 400, 14, None),
             "heading": (c["text"], 17, 650, 8, None),
@@ -365,7 +375,7 @@ class Reader(QTextEdit):
             block.setLeftMargin(12)
             block.setRightMargin(12)
             block.setTopMargin(6)
-        if kind in ("kicker", "url"):
+        if kind in ("kicker", "url", "place"):
             block.setProperty(LITERAL, True)
         self.end.movePosition(QTextCursor.MoveOperation.End)
         if self.end.atStart():
@@ -422,7 +432,7 @@ def fenced(lines):
                 body = []
             code = None if code else fence
             if code and (place := line.strip()[3:].strip()):
-                yield place, "url"
+                yield place, "place"
         elif code:
             # One paragraph with line separators keeps a single background.
             body.append(line)
