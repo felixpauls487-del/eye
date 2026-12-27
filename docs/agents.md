@@ -14,7 +14,7 @@ Use [this JSON](../examples/mcp.json) in a client that accepts a `mcpServers` ob
 | `eye_read` | public HTTP(S) `url` | `pages` (e.g. `"1-4"`), `focus`, `budget` |
 | `eye_changes` | public HTTP(S) `url` | `pages`, `focus`, `budget`, `cursor` or `ack` |
 
-The server supports [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). The budget is 32–8,000 tokens (default 700) for the cited text of each response. Warnings and continuation instructions are extra. The server does not expose local file reads, shell commands, saved CLI snapshots, paid Brave requests, browser rendering or OCR.
+The server supports [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). The budget is 32–8,000 tokens (default 700) for the cited text of each response. Warnings and continuation instructions are extra, usually under 30 tokens. The three tool definitions add about 300 tokens to the context of each session. Text arguments can have up to 2,048 characters. The server does not expose local file reads, shell commands, saved CLI snapshots, paid Brave requests, browser rendering or OCR.
 
 ### Reading large changes
 
