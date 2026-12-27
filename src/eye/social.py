@@ -9,6 +9,7 @@ from defusedxml.common import DefusedXmlException
 
 from .net import EyeError, check_url, get
 from .read import Document, clean
+from .repos import github_page
 
 VIDEO = re.compile(r"[\w-]{11}", re.ASCII)
 YOUTUBE = "https://www.youtube.com"
@@ -197,14 +198,32 @@ def reddit_page(parts):
     )
 
 
+def youtube_link(parts):
+    vid = youtube_id(parts)
+    return video_page(vid) if vid else None
+
+
+def reddit_link(parts):
+    if reddit_host(parts.hostname) and re.match(r"^/r/[\w]+(?:/|$)", parts.path):
+        return reddit_page(parts)
+    return None
+
+
+# Each reader returns a document, or None for a link it does not know.
+READERS = (
+    youtube_link,
+    reddit_link,
+    github_page,
+)
+
+
 def social_page(url):
     parts = check_url(url)
-    vid = youtube_id(parts)
     try:
-        if vid:
-            return video_page(vid)
-        if reddit_host(parts.hostname) and re.match(r"^/r/[\w]+(?:/|$)", parts.path):
-            return reddit_page(parts)
+        for reader in READERS:
+            doc = reader(parts)
+            if doc is not None:
+                return doc
     except (IndexError, KeyError, TypeError, ValueError, AttributeError) as exc:
         raise EyeError("Unrecognized public page format") from exc
     return None

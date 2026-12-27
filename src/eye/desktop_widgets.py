@@ -421,6 +421,8 @@ def fenced(lines):
                 yield ("\u2028" if code else "\n").join(body), "code" if code else "body"
                 body = []
             code = None if code else fence
+            if code and (place := line.strip()[3:].strip()):
+                yield place, "url"
         elif code:
             # One paragraph with line separators keeps a single background.
             body.append(line)
