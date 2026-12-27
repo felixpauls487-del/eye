@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paste into the SignPath project. Only eye's own executables are signed, never third-party files. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="eye.exe" product-name="eye" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="eye-full.exe" product-name="eye" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <zip-file path="eye-desktop-windows-x64.zip">
+      <directory path="Eye-Desktop">
+        <pe-file path="Eye-Desktop.exe" product-name="eye" product-version="${version}">
+          <authenticode-sign />
+        </pe-file>
+      </directory>
+    </zip-file>
+  </zip-file>
+</artifact-configuration>

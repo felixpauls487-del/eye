@@ -175,10 +175,66 @@ jobs:
           path: dist/eye-desktop-windows-x64.zip
           if-no-files-found: error
 
-  # Attach the verified builds to a draft. A person checks the notes and publishes it.
-  release-draft:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v')
+  # Off until SIGNPATH_ORGANIZATION_ID is set, see docs/code-signing.md.
+  # Waits up to three hours for an approver to confirm the request on SignPath.
+  windows-signing:
+    if: vars.SIGNPATH_ORGANIZATION_ID != '' && github.ref == 'refs/heads/main' && github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v')
     needs: [test, macos, windows-bundles, windows-desktop]
+    runs-on: windows-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        with:
+          path: unsigned
+          pattern: windows-*
+          merge-multiple: true
+      - name: Read the version
+        id: version
+        shell: bash
+        run: python -c "import tomllib; print('value=' + tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        id: unsigned
+        with:
+          name: unsigned
+          path: |
+            unsigned/eye.exe
+            unsigned/eye-full.exe
+            unsigned/eye-desktop-windows-x64.zip
+          if-no-files-found: error
+      - uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: eye
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.version.outputs.value }}"
+          wait-for-completion-timeout-in-seconds: 10800
+          output-artifact-directory: signed
+      - name: Check the signatures and start a signed executable
+        shell: pwsh
+        run: |
+          Expand-Archive signed/eye-desktop-windows-x64.zip desktop
+          foreach ($file in 'signed/eye.exe', 'signed/eye-full.exe', 'desktop/Eye-Desktop/Eye-Desktop.exe') {
+            $signature = Get-AuthenticodeSignature $file
+            "$file $($signature.Status) $($signature.SignerCertificate.Subject)"
+            if ($signature.Status -ne 'Valid') { throw "Bad signature: $file" }
+          }
+          & signed/eye.exe --version
+          if ($LASTEXITCODE) { throw 'The signed eye.exe does not start' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed
+          path: signed/*
+          if-no-files-found: error
+
+  # Attach the verified builds to a draft. A person checks the notes and publishes it.
+  # Signing may be skipped, but a failed job still stops the release.
+  release-draft:
+    if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v') }}
+    needs: [test, macos, windows-bundles, windows-desktop, windows-signing]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -190,6 +246,15 @@ jobs:
           path: files
           pattern: "{wheel,windows}-*"
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        if: needs.windows-signing.result == 'success'
+        with:
+          name: signed
+          path: signed
+      - name: Replace the unsigned files
+        if: needs.windows-signing.result == 'success'
+        run: |
+          for name in eye.exe eye-full.exe eye-desktop-windows-x64.zip; do mv -f "signed/$name" "files/$name"; done
       - name: Create a draft release with checksums
         shell: bash
         env:
