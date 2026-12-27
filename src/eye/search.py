@@ -133,10 +133,15 @@ def google_news(query, market):
 def news(query, limit):
     """Bing links to the articles. Google has long links that only open in a browser."""
     market = "ru-RU" if re.search("[а-яё]", query, re.I) else "en-US"
-    try:
-        found = list(bing_news(query, market))
-    except EyeError:
-        found = []
+    found = []
+    # The feed is sometimes empty for one short word.
+    for text in (query, query + (" новости" if market == "ru-RU" else " news")):
+        try:
+            found = list(bing_news(text, market))
+        except EyeError:
+            break
+        if found:
+            break
     # msn.com shows its copies of articles with scripts only.
     found.sort(key=lambda row: (urlsplit(row[1]).hostname or "").endswith("msn.com"))
     return found or google_news(query, market)

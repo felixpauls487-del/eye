@@ -182,6 +182,13 @@ def test_crate_without_and_with_readme(monkeypatch):
     assert page("crate:serde").blocks[-1] == "Serde is a framework."
 
 
+def test_tabs_of_a_crate_show_the_crate(monkeypatch):
+    serve(monkeypatch, crate_pages())
+    assert page("https://crates.io/crates/serde/versions").title == "serde 1.0.2 · crates.io"
+    doc = page("https://crates.io/crates/serde/1.0.2/dependencies")
+    assert doc.blocks[0].startswith("Version: 1.0.2\n")
+
+
 @pytest.mark.parametrize("value", ["pypi:missing", "npm:missing", "crate:missing"])
 def test_missing_package(monkeypatch, value):
     serve(monkeypatch, {})
@@ -210,7 +217,6 @@ def test_invalid_short_addresses(value):
         "https://pypi.org/",
         "https://pypi.org/help/",
         "https://www.npmjs.com/~name",
-        "https://crates.io/crates/serde/1.0/dependencies",
         "https://pypi.org.example.com/project/httpx/",
     ],
 )

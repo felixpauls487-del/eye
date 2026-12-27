@@ -7,7 +7,7 @@
 | `auto` | DuckDuckGo HTML first. If empty or unavailable, Wikipedia, GitHub, Hacker News and Wiby in parallel |
 | `web` | DuckDuckGo HTML only |
 | `wiby` | Independent web pages indexed by Wiby |
-| `news` | Google News RSS headlines with aggregator links |
+| `news` | Bing News headlines with direct links, publishers and dates. Falls back to Google News when Bing has nothing |
 | `wiki` | Wikipedia in Russian for Cyrillic queries and English otherwise |
 | `github` | Public repositories with star counts |
 | `hn` | Hacker News stories via Algolia |
