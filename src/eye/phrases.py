@@ -119,6 +119,19 @@ RULES = tuple(
             "Нужен адрес yt:ID, где ID из 11 символов",
         ),
         (r"Use r:subreddit", "", "Нужен адрес вида r:Python"),
+        (
+            r"Use pypi:httpx, npm:zod or crate:serde",
+            "",
+            "Нужен адрес вида pypi:httpx, npm:zod или crate:serde",
+        ),
+        (r"Package not found: (.+)", "", r"Пакет не найден: \1"),
+        (r"This file has (\d+) lines", "", r"Строк в файле: \1"),
+        (r"This file is empty", "", "Файл пуст"),
+        (
+            r"Changes are not available\. Showing the description only\.",
+            "",
+            "Изменения недоступны. Показано только описание.",
+        ),
         (r"Use gh:owner/repository", "", "Нужен адрес вида gh:владелец/репозиторий"),
         (r"Enter a search query", "", "Введите запрос"),
         # Search and social pages

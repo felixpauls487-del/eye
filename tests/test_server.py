@@ -11,7 +11,7 @@ from mcp.client.stdio import stdio_client
 from eye import engine, server
 from eye.compact import tokens
 from eye.net import EyeError
-from eye.read import Document
+from eye.read import THIN, Document
 
 
 def test_sdk_roundtrip():
@@ -58,6 +58,13 @@ def test_bad_input(name, args):
         OrderedDict(),
     )
     assert reply["result"]["isError"]
+
+
+def test_warning_does_not_suggest_a_missing_option(monkeypatch):
+    doc = Document("Site", "https://example.org/", "page", ["Menu"], notice=THIN)
+    monkeypatch.setattr(engine, "read", lambda url, pages: doc)
+    text = server.invoke("eye_read", {"url": "https://example.org/"}, OrderedDict())
+    assert text.endswith("The page may need JavaScript.\n") and "--render" not in text
 
 
 def test_tool_list_stays_small():

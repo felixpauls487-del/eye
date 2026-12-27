@@ -31,7 +31,8 @@ class Document:
     notice: str = ""
 
 
-THIN = "Almost no text found. The page may need JavaScript. Try --render"
+RENDER = " Try --render"
+THIN = "Almost no text found. The page may need JavaScript." + RENDER
 # Texts that sites show instead of the page. Only checked when there is little else.
 FAILED = re.compile(
     r"(?:enable|requires?|need|without|включите) javascript|"
@@ -40,7 +41,12 @@ FAILED = re.compile(
     r"checking your browser",
     re.I,
 )
-NOSCRIPT = re.compile(r"<noscript\b[^>]*>(?:(?!</noscript).)*javascript", re.I | re.S)
+
+
+def asks_for_scripts(html):
+    """Look inside <noscript>. Splitting stays fast on a page with many unclosed tags."""
+    parts = html.casefold().split("<noscript")[1:]
+    return any("javascript" in part.split("</noscript", 1)[0] for part in parts)
 
 
 def thin(html, doc):
@@ -48,11 +54,7 @@ def thin(html, doc):
     size = sum(map(len, doc.blocks))
     if doc.source != "page" or size >= 600:
         return False
-    return (
-        size < len(html) * 0.01
-        or any(map(FAILED.search, doc.blocks))
-        or NOSCRIPT.search(html) is not None
-    )
+    return size < len(html) * 0.01 or any(map(FAILED.search, doc.blocks)) or asks_for_scripts(html)
 
 
 def article_links(main, base):
