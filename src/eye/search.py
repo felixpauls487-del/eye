@@ -3,11 +3,16 @@
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
+from email.utils import parsedate_to_datetime
 from html import unescape
 from itertools import zip_longest
+from textwrap import shorten
 from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
+from xml.etree.ElementTree import ParseError
 
 from bs4 import BeautifulSoup
+from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
 
 from .net import EyeError, check_url, get
 from .read import Document, clean, feed
@@ -47,11 +52,10 @@ def hn(query, limit):
     ).json()
     for item in data["hits"]:
         discussion = "https://news.ycombinator.com/item?id=" + item["objectID"]
-        yield (
-            item["title"],
-            item.get("url") or discussion,
-            f"{item['points']} points · {discussion}",
-        )
+        # A post without a link is its own discussion.
+        link = item.get("url")
+        points = f"{item['points']} points"
+        yield item["title"], link or discussion, f"{points} · {discussion}" if link else points
 
 
 def wiki(query, limit):
@@ -96,20 +100,53 @@ def wiby(query, limit):
         yield item["Title"], item["URL"], item.get("Snippet") or item.get("Description", "")
 
 
-def news(query, limit):
-    params = {"q": query}
-    if re.search("[а-яё]", query, re.I):
-        params.update(hl="ru", gl="RU", ceid="RU:ru")
+def bing_news(query, market):
+    params = {"q": query, "format": "rss", "mkt": market}
+    try:
+        root = ElementTree.fromstring(
+            get("https://www.bing.com/news/search?" + urlencode(params)).text
+        )
+    except (ParseError, DefusedXmlException) as exc:
+        raise EyeError("Cannot parse XML feed") from exc
+    for item in root.iter("item"):
+        row = {node.tag.split("}")[-1]: node.text or "" for node in item}
+        # The address of the article is a parameter of the tracking link.
+        link = parse_qs(urlsplit(row.get("link", "")).query).get("url", [""])[0]
+        try:
+            day = parsedate_to_datetime(row.get("pubDate", "")).strftime("%Y-%m-%d")
+        except ValueError:
+            day = ""
+        text = shorten(plain(row.get("description", "")), 120, placeholder="…")
+        if link:
+            yield row.get("title"), link, " · ".join(filter(None, (row.get("Source"), day, text)))
+
+
+def google_news(query, market):
+    lang, region = market.split("-")
+    params = {"q": query, "hl": lang, "gl": region, "ceid": f"{region}:{lang}"}
     response = get("https://news.google.com/rss/search?" + urlencode(params))
+    # The title already names the publisher.
     for article in feed(response.text, response.url):
-        yield article.title, article.url, "Google News RSS"
+        yield article.title, article.url.split("?")[0], ""
+
+
+def news(query, limit):
+    """Bing links to the articles. Google has long links that only open in a browser."""
+    market = "ru-RU" if re.search("[а-яё]", query, re.I) else "en-US"
+    try:
+        found = list(bing_news(query, market))
+    except EyeError:
+        found = []
+    # msn.com shows its copies of articles with scripts only.
+    found.sort(key=lambda row: (urlsplit(row[1]).hostname or "").endswith("msn.com"))
+    return found or google_news(query, market)
 
 
 def reddit_links(query, limit):
     for title, url, detail in hn("reddit.com " + query, 40):
         parts = urlsplit(url)
         if reddit_host(parts.hostname) and "/comments/" in parts.path:
-            yield title, url, "Indexed by Hacker News · " + detail
+            yield title, url, detail
 
 
 def brave(query, limit):
