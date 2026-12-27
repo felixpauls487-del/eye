@@ -2,15 +2,24 @@
 
 ## 0.7.0 • 2026-12-27
 
-- Read code on GitHub: files, chosen lines, folders and the changes of a pull request. Code is split at functions and classes, with line numbers.
+Added
+
+- Read code on GitHub: files, chosen lines such as `#L10-L40`, folders and the changes of a pull request. Code is split at functions and classes, with line numbers.
 - Check packages with `pypi:httpx`, `npm:zod` and `crate:serde`, or paste a link to the package page. eye shows the version, date, dependencies, license and, for PyPI, known vulnerabilities.
-- Read Stack Overflow questions with their best answers, also through `-s stack --open 2`.
-- Stop when nothing else on the page matches the focus. The token budget is now a limit, not a target, so answers are often shorter.
-- Keep all text on pages with unclosed or loose tags. Many older pages lost most of their text before. The first comparison with an older snapshot can show recovered text as new.
-- Read old Russian encodings, plain XML and sitemaps.
+- Read Stack Overflow questions with their answers: the accepted one first, with votes, author and year. Sister sites work too, and so does `-s stack --open 2`.
+- Stop when nothing else on the page matches the focus. The token budget is now a limit, not a target, so answers are often shorter. A focus also prefers the code that defines a name.
 - Warn when a page has almost no text, such as an app shell, a menu or a load error.
 - Link news to the articles, with publisher and date. News queries now go to Bing first and to Google as the fallback.
 - Show code in the desktop in a clearer font, with line numbers in a quiet color.
+
+Fixed
+
+- Keep all text on pages with unclosed or loose tags, and sentences outside paragraphs. eye read 22% of the Lua manual before and 98% now.
+- Keep the line breaks in code samples on react.dev and similar sites.
+- Read pages in koi8-r, cp866 and other old encodings, local files in UTF-16 and old Russian encodings, plain XML and sitemaps.
+- Read pages with deeply nested or endless unclosed tags without hanging.
+
+The first comparison with an older snapshot can show recovered text as new.
 
 ## 0.6.1 • 2026-12-27
 
