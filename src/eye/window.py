@@ -58,7 +58,7 @@ PROVIDER_NAMES = {
     "auto": ("Auto", "Авто"),
     "github": ("GitHub", "GitHub"),
     "papers": ("Crossref", "Crossref"),
-    "news": ("Google News", "Новости Google"),
+    "news": ("Bing News", "Новости Bing"),
     "youtube": ("YouTube", "YouTube"),
     "reddit": ("Reddit", "Reddit"),
     "all": ("All sources", "Все источники"),

@@ -54,7 +54,7 @@ SOURCES = {
     "wiby": ("Independent sites", "Независимые сайты"),
     "stack": ("Stack Overflow", "Stack Overflow"),
     "papers": ("Crossref publications", "Публикации Crossref"),
-    "news": ("Google News RSS", "Новости Google"),
+    "news": ("Bing News", "Новости Bing"),
     "youtube": ("YouTube videos", "Видео YouTube"),
     "reddit": ("Reddit discussions", "Обсуждения Reddit"),
     "all": ("All ten keyless providers", "Все 10 источников без ключа"),
