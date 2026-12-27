@@ -86,7 +86,7 @@ def answer_blocks(post, site):
     link = f"https://{site}/a/{post['answer_id']}"
     accepted = post.get("is_accepted")
     year = day(post.get("last_edit_date") or post["creation_date"])[:4]
-    page = html_page(Response(link, f"<main>{post['body']}</main>", "text/html"))
+    page = html_page(Response(link, f"<main>{post.get('body', '')}</main>", "text/html"))
     mark = (" accepted" if accepted else "") + f" {year}"
     title = f"Answer {credit(post, 'accepted' if accepted else '')} · {link}"
     return [title, *passages(page, f"a/{post['answer_id']}", mark)], page.links
@@ -113,7 +113,8 @@ def question_page(site, number, chosen=None):
         answers.sort(key=lambda post: (not post.get("is_accepted"), -post["score"]))
         answers = answers[:SHOWN]
     url = f"https://{site}/a/{chosen}" if chosen else question["link"]
-    page = html_page(Response(url, f"<main>{question['body']}</main>", "text/html"))
+    # The service sometimes leaves out the text of a question. Its answers still help.
+    page = html_page(Response(url, f"<main>{question.get('body', '')}</main>", "text/html"))
     shown = f"{total} answer" + "s" * (total != 1)
     shown += f", {len(answers)} shown" * (len(answers) < total)
     asked = [f"Question {credit(question, shown)}", *passages(page, "question")]

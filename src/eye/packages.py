@@ -236,9 +236,10 @@ def crate(name, version=""):
 
 
 PAGES = (
-    ("pypi.org", r"/project/([^/]+)(?:/([^/]+))?/?", pypi),
-    ("npmjs.com", r"/package/((?:@[^/]+/)?[^/]+)(?:/v/([^/]+))?/?", npm),
-    ("crates.io", r"/crates/([^/]+)(?:/([^/]+))?/?", crate),
+    ("pypi.org", r"/project/([^/]+)(?:/(v?\d[^/]*))?/?", pypi),
+    ("npmjs.com", r"/package/((?:@[^/]+/)?[^/]+)(?:/v/(v?\d[^/]*))?/?", npm),
+    # Tabs such as /versions and /1.0/dependencies belong to the same package.
+    ("crates.io", r"/crates/([^/]+)(?:/(?:(\d[^/]*)(?:/[a-z_]+)?|[a-z_]+))?/?", crate),
 )
 
 

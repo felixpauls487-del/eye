@@ -105,6 +105,16 @@ def test_answer_link_puts_that_answer_first(serve, link):
     assert len(seen) == 2
 
 
+def test_question_text_can_be_missing(serve):
+    pages, _ = serve
+    bare = question(1)
+    del bare["body"]
+    pages["questions/7"], pages["questions/7/answers"] = [bare], [post(1, 90)]
+    doc = engine.lookup([SITE + "/questions/7"]).docs[0]
+    assert doc.blocks[0].startswith("Question by unknown · 1 answer")
+    assert doc.blocks[1].startswith("Answer by Ann & Bob") and "~~~ a/1" in doc.blocks[3]
+
+
 def test_question_without_answers(serve):
     pages, seen = serve
     pages["questions/7"] = [question(0)]

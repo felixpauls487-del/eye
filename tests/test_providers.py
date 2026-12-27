@@ -165,7 +165,20 @@ def test_google_news_is_the_fallback(monkeypatch, bing):
     docs, _ = search.search("космос", "news", 5)
     assert docs[0].title == "Story - Site" and docs[0].blocks == [""]
     assert docs[0].url == "https://news.google.com/rss/articles/CBMi"
-    assert "mkt=ru-RU" in asked[0] and "ceid=RU%3Aru" in asked[1]
+    assert "mkt=ru-RU" in asked[0] and "ceid=RU%3Aru" in asked[-1]
+
+
+def test_empty_news_feed_gets_one_more_try(monkeypatch):
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        items = news_item("Story", "https://example.org/") if "+news&" in url else ""
+        body = f'<rss xmlns:News="https://bing.example/news"><channel>{items}</channel></rss>'
+        return Response(url, body, "application/xml")
+
+    monkeypatch.setattr(search, "get", get)
+    assert search.search("ai", "news", 5)[0][0].title == "Story" and len(asked) == 2
 
 
 def test_five_news_results_fit_the_default_mcp_budget(monkeypatch):
