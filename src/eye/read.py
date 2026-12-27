@@ -7,18 +7,14 @@ from textwrap import wrap
 from urllib.parse import urljoin, urlsplit
 from xml.etree.ElementTree import ParseError
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
+from . import html
+from .html import CONTROLS, clean
 from .net import LIMIT, EyeError, Response, check_url, decode, get
 from .pdf import extract_pdf
-
-CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
-
-
-def clean(text):
-    return " ".join(CONTROLS.sub("", text).split())
 
 
 @dataclass
@@ -115,7 +111,7 @@ def feed(xml, url):
 
 
 def html_page(response):
-    soup = BeautifulSoup(response.text, "html.parser")
+    soup = html.Page(response.text, "html.parser")
     title = soup.title or soup.find("h1")
     name = clean(title.get_text(" ", strip=True)) if title else urlsplit(response.url).hostname
     for nav in soup.select("nav"):
@@ -139,45 +135,7 @@ def html_page(response):
     articles = main.select("article")
     if len(articles) == 1 and len(articles[0].get_text(strip=True)) > 80:
         main = articles[0]
-    for tag in main.select("br"):
-        if not tag.find_parent("pre"):
-            tag.replace_with(" ")
-    blocks = []
-    selector = "h1,h2,h3,h4,h5,h6,p,pre,li,dt,dd,tr,blockquote,figcaption"
-    # Give each inline run its own block, leaving nested lists and tables in place.
-    boundaries = set(selector.split(",")) | {"ul", "ol", "table"}
-    pending = main.select("li")
-    while pending:
-        item = pending.pop()
-        if not item.select_one(selector):
-            continue
-        paragraph = None
-        for child in list(item.children):
-            if isinstance(child, Tag) and child.name in boundaries:
-                paragraph = None
-            elif isinstance(child, Tag) and child.select_one(selector):
-                pending.append(child)
-                paragraph = None
-            elif paragraph is None:
-                paragraph = child.wrap(soup.new_tag("p"))
-            else:
-                paragraph.append(child)
-
-    for tag in main.select(selector):
-        if tag.name != "pre" and tag.select_one(selector):
-            continue
-        if tag.name == "pre":
-            code = CONTROLS.sub("", tag.get_text().replace("\r", "")).strip("\n")
-            if code.strip():
-                blocks.append("~~~\n" + code + "\n~~~")
-        else:
-            block = clean(tag.get_text())
-            if tag.name == "tr":
-                block = " | ".join(clean(x.get_text()) for x in tag.select("td,th"))
-            if block:
-                blocks.append(block)
-    if not blocks:
-        blocks = [clean(main.get_text(" ", strip=True))]
+    blocks = html.blocks(main)
     return Document(
         name or response.url, response.url, "page", blocks, list(article_links(main, response.url))
     )
