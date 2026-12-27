@@ -481,6 +481,7 @@ class Window(QWidget):
             self.items[self.selected].origin if refresh and self.selected is not None else None
         )
         self.base = base
+        self.reloaded = self.items if refresh else []
         self.loading = self.pool.submit(intake.collect, more)
         self.serial += 1
         self.debounce.stop()
@@ -493,6 +494,7 @@ class Window(QWidget):
         if self.loading is not None and self.loading.done():
             future, self.loading = self.loading, None
             base, self.base = self.base, []
+            reloaded, self.reloaded = self.reloaded, []
             try:
                 new, notes = future.result()
             except Exception as exc:
@@ -504,6 +506,19 @@ class Window(QWidget):
                     self.view.warnings.append(message)
                 self.warn(message)
             else:
+                if reloaded:
+                    # A source that failed to reload keeps its place and last loaded text.
+                    fresh = {it.origin: it for it in new}
+                    stale = [it.doc.title for it in reloaded if it.origin not in fresh]
+                    new = [fresh.get(it.origin, it) for it in reloaded]
+                    if stale:
+                        notes.append(
+                            self.t(
+                                "Not reloaded, showing earlier text: ",
+                                "Не обновлено, показан прежний текст: ",
+                            )
+                            + ", ".join(stale)
+                        )
                 self.items = base + new
                 self.notes = notes
                 self.example = False
@@ -573,6 +588,7 @@ class Window(QWidget):
         self.queued = False
         self.items = []
         self.base = []
+        self.reloaded = []
         self.previous_origin = None
         self.saved_view = None
         self.selected = None

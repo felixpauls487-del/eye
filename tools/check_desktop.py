@@ -147,6 +147,20 @@ def test_window(root, app, *, screenshots=False):
     window.accept.click()
     wait(app, window)
     assert load(path)[-1] == "Only this line remains."
+    # A failed reload keeps the last loaded text and says that it is not fresh.
+    moved = pdf.rename(root / "moved.pdf")
+    window.reload.click()
+    assert wait(app, window).docs[0].title == first.name
+    assert [item.origin for item in window.items] == [first, pdf] and window.selected == 0
+    assert "Не обновлено" in window.warning.text(), window.warning.text()
+    window.select(1)
+    assert "[p.1] Local PDF fixture" in wait(app, window).text
+    moved.rename(pdf)
+    window.reload.click()
+    wait(app, window)
+    assert len(window.items) == 2 and window.selected == 1 and not window.warning.text()
+    window.select(0)
+    wait(app, window)
     window.remove.click()
     assert wait(app, window).docs[0].source == "pdf"
     window.close()
