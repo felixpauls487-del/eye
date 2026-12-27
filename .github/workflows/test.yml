@@ -1,7 +1,8 @@
 name: tests
+# Branches are tested in their pull request. Testing the push too would double the macOS queue.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
   workflow_dispatch:
