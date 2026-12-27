@@ -46,7 +46,7 @@ def markdown(text):
     blocks, lines, code = [], [], None
 
     def paragraph():
-        block = clean(re.sub(r"</?[a-zA-Z][^<>]*>|<!--.{0,2000}?-->", " ", " ".join(lines)))
+        block = clean(re.sub(r"</?[a-zA-Z][^<>]*>|<!--.{0,300}?-->", " ", " ".join(lines)))
         if block and not re.fullmatch(r"[=\-~*_#| ]+", block):
             blocks.append(block)
         lines.clear()
