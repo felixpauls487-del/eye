@@ -17,6 +17,7 @@ from .desk import TASKS, Desk
 from .intake import PATH, WEB, copy_text, slider_limit, sources, split_drop
 from .menu import Choice, choices, language
 from .net import EyeError
+from .phrases import explain_terminal
 from .presentation import (
     GOLD,
     LILAC,
@@ -51,7 +52,7 @@ class Query(Input):
             except EyeError as exc:
                 if raw.startswith("/") and "/" not in raw[1:].split(" ", 1)[0]:
                     return
-                self.app.notice(str(exc))
+                self.app.problem(exc)
             else:
                 line = "/batch " + " ".join('"' + v + '"' for v in values)
                 if len(line) <= self.max_length and not any('"' in v for v in values):
@@ -228,7 +229,7 @@ class EyeApp(App):
         self.line.focus()
         self.paint()
         if self.profile_error:
-            self.notice(self.profile_error)
+            self.problem(self.profile_error)
         if self.initial:
             self.launch("", initial=self.initial)
 
@@ -272,6 +273,10 @@ class EyeApp(App):
         bar = self.query_one("#notice", Static)
         bar.display = bool(text)
         bar.update(Text(clean(text), style=color))
+
+    def problem(self, text):
+        """Show an error or reading note, which other modules write in English."""
+        self.notice(explain_terminal(str(text)) if self.ru else str(text))
 
     def command_choices(self, line, home):
         if line.startswith("/agent "):
@@ -718,7 +723,7 @@ class EyeApp(App):
                         report = await asyncio.to_thread(old.view.preview, budget)
                     except EyeError as exc:
                         if generation == self.budget_generation:
-                            self.notice(str(exc))
+                            self.problem(exc)
                         continue
                     if (
                         generation == self.budget_generation
@@ -729,7 +734,7 @@ class EyeApp(App):
                         self.session.full = False
                         self.session.current = replace(old, report=report)
                         self.paint()
-                        self.notice(" · ".join(old.view.warnings_for(report)))
+                        self.problem(" · ".join(old.view.warnings_for(report)))
             finally:
                 self.budget_target = None
                 self.budget_worker = False
@@ -978,7 +983,7 @@ class EyeApp(App):
                     return self.action_key()
             elif cmd == "/model":
                 if not arg:
-                    raise EyeError("/model NAME")
+                    raise EyeError(self.tr("/model NAME", "/model ИМЯ"))
                 self.desk.agent = replace(self.desk.agent, model=arg)
                 self.profiles[self.desk.agent.name] = self.desk.agent
                 self.notice(self.desk.agent.name + " · " + arg, SKY)
@@ -1048,7 +1053,7 @@ class EyeApp(App):
         except EyeError as exc:
             if cmd in ("/ask", "/chat") and self.draft:
                 self.action_fill(self.draft)
-            self.notice(str(exc))
+            self.problem(exc)
         self.paint()
 
     def action_send(self):
@@ -1120,7 +1125,7 @@ class EyeApp(App):
                         self.sending = None
                         self.line.value = self.draft
                         self.line.cursor_position = len(self.draft)
-                    self.notice(str(exc) if isinstance(exc, EyeError) else type(exc).__name__)
+                    self.problem(exc if isinstance(exc, EyeError) else type(exc).__name__)
                     self.paint()
             finally:
                 if ticket == self.ticket:
@@ -1147,4 +1152,4 @@ class EyeApp(App):
             warnings[-1] = self.tr(
                 "Some results exceed the budget", "Часть результатов не влезла в лимит"
             )
-        self.notice(" · ".join(warnings))
+        self.problem(" · ".join(warnings))

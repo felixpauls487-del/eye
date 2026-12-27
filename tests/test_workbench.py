@@ -264,3 +264,69 @@ def test_stop_waiting_discards_late_reply(monkeypatch):
             assert "late reply" not in app.query_one("#article").content.plain
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(
+    ("lang", "unknown", "failed", "partial"),
+    [
+        (
+            "ru",
+            "Нет такой команды. Введите /help",
+            "example.org ответил ошибкой HTTP 404",
+            "источник 2: Слишком много перенаправлений",
+        ),
+        (
+            "en",
+            "Unknown command. Type /help",
+            "example.org returned HTTP 404",
+            "source 2: Too many redirects",
+        ),
+    ],
+)
+def test_errors_follow_the_language(monkeypatch, lang, unknown, failed, partial):
+    def lookup(items, **options):
+        if items == ["broken"]:
+            raise EyeError("example.org returned HTTP 404")
+        doc = Document("Page", "https://example.org/", "page", ["Text"])
+        return engine.View([doc], warnings=["source 2: Too many redirects"])
+
+    monkeypatch.setattr(engine, "lookup", lookup)
+
+    async def exercise():
+        app = EyeApp(lang=lang)
+
+        def shown():
+            return str(app.query_one("#notice").content)
+
+        async with app.run_test(size=(98, 28)) as p:
+            await submit(p, "/nope")
+            assert shown() == unknown
+            await submit(p, "broken")
+            assert shown() == failed
+            await submit(p, "works")
+            assert shown() == partial and app.current.report.docs
+
+    asyncio.run(exercise())
+
+
+def test_russian_startup_and_budget_errors(monkeypatch, tmp_path):
+    broken = tmp_path / "agents.json"
+    broken.write_text("{", encoding="utf-8")
+    monkeypatch.setenv("EYE_AGENTS_FILE", str(broken))
+
+    async def exercise():
+        app = EyeApp(lang="ru")
+
+        def shown():
+            return str(app.query_one("#notice").content)
+
+        async with app.run_test(size=(98, 28)) as p:
+            await p.pause()
+            assert shown().startswith("Ошибка в agents.json")
+            await submit(p, "/model ")
+            assert shown() == "/model ИМЯ"
+            await submit(p, "/demo")
+            await submit(p, "/budget 12")
+            assert shown() == "Бюджет мал даже для одной цитаты. Увеличьте его"
+
+    asyncio.run(exercise())
