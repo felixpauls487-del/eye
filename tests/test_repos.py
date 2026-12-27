@@ -250,3 +250,36 @@ def test_other_pages_use_the_html_reader(monkeypatch, path):
     serve(monkeypatch, {})
     assert repos.github_page(repos.urlsplit(REPO + path)) is None
     assert repos.github_page(repos.urlsplit("https://example.org/me/app/blob/main/a.py")) is None
+
+
+def test_link_to_a_blank_line_shows_the_code_around_it(monkeypatch):
+    lines = PYTHON.split("\n")
+    blank = next(
+        n for n, line in enumerate(lines, 1) if not line and "data = first" in lines[n - 2]
+    )
+    doc = engine.lookup([f"{python_file(monkeypatch)}#L{blank}"]).docs[0]
+    assert len(doc.blocks) == 1 and "def send(self, body):" in doc.blocks[0]
+    assert doc.blocks[0].startswith("~~~ L") and "Client" in doc.blocks[0].split("\n")[0]
+
+
+def test_empty_file(monkeypatch):
+    with pytest.raises(EyeError, match="This file is empty"):
+        engine.lookup([python_file(monkeypatch, "\n\n") + "#L1"])
+
+
+def test_file_names_in_other_alphabets():
+    name = '"{}/\\320\\277\\321\\200 \\"1\\".txt"'
+    old, new = name.format("a"), name.format("b")
+    diff = f"diff --git {old} {new}\n--- {old}\n+++ {new}\n@@ -1 +1 @@\n-a\n+b\n"
+    assert repos.changes(diff) == [
+        'Changed files: 1\nпр "1".txt (+1 −1)',
+        '~~~ L1 пр "1".txt\n-a\n+b\n~~~',
+    ]
+    assert repos.changes(f"diff --git {old} {new}\nold mode 1\n")[0].endswith('пр "1".txt (+0 −0)')
+
+
+def test_deleted_file_keeps_its_name():
+    head = "diff --git a/x.py b/x.py\ndeleted file mode 1\n--- a/x.py\n+++ /dev/null\n"
+    assert repos.changes(head + "@@ -1 +0,0 @@\n-a\n")[0] == (
+        "Changed files: 1\nx.py (+0 −1, deleted)"
+    )

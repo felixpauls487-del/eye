@@ -1,5 +1,6 @@
 """Small, bounded public HTTP client. Redirects undergo the same checks as inputs."""
 
+import codecs
 import ipaddress
 import json
 import re
@@ -61,14 +62,63 @@ def public_ip(host, port):
     return next((a for a in addresses if ":" not in a), addresses[0])
 
 
+# Python names for the encodings that web pages use. Browsers read some of them as a superset.
+CHARSETS = {
+    **{f"windows-{n}": f"cp{n}" for n in range(1250, 1259)},
+    **{f"iso-8859-{n}": f"iso8859-{n}" for n in range(2, 17) if n != 12},
+    **dict.fromkeys(("iso-8859-1", "latin1", "us-ascii", "ascii"), "cp1252"),
+    **dict.fromkeys(("koi8-r", "koi8-u"), "koi8-u"),
+    **dict.fromkeys(("ibm866", "cp866"), "cp866"),
+    **dict.fromkeys(("gb2312", "gbk", "gb18030"), "gb18030"),
+    **dict.fromkeys(("shift_jis", "shift-jis", "x-sjis", "windows-31j"), "cp932"),
+    **dict.fromkeys(("euc-kr", "ks_c_5601-1987"), "cp949"),
+    **{name: name for name in ("euc-jp", "big5", "utf-8", "utf-16le", "utf-16be")},
+    "utf-16": "utf-16le",
+    "macintosh": "mac-roman",
+    "x-mac-cyrillic": "mac-cyrillic",
+}
+DECLARED = re.compile(rb"(?:charset|<\?xml[^>]{0,100}encoding)\s*=\s*[\"']?\s*([\w-]+)", re.I)
+MARKS = (
+    (codecs.BOM_UTF8, "utf-8"),
+    (codecs.BOM_UTF16_LE, "utf-16le"),
+    (codecs.BOM_UTF16_BE, "utf-16be"),
+)
+
+
+def guess(data):
+    """Read text that is not UTF-8 and does not name its encoding."""
+    text = data.decode("utf-8", "replace")
+    sample = text[:100_000]
+    # A few broken characters do not make a UTF-8 page something else.
+    if sample.count("\ufffd") <= len(re.findall("[^\x00-\x7f\ufffd]", sample)):
+        return text
+    # Russian words are runs of lowercase letters. The wrong table gives capitals or symbols,
+    # and accents in other languages stand alone.
+    sample = data[:100_000]
+    scores = {
+        name: sum(map(len, re.findall("[а-яё]{3,}", sample.decode(name, "replace"))))
+        for name in ("cp1251", "koi8-r", "cp866")
+    }
+    best = max(scores, key=scores.get)
+    if scores[best] > 0.5 * len(re.findall(rb"[\x80-\xff]", sample)):
+        return data.decode(best, "replace")
+    return data.decode("cp1252", "replace")
+
+
 def decode(data, charset=""):
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        charset = charset.split(";")[0].strip(" \"'").lower()
-        if charset not in ("windows-1251", "windows-1252", "iso-8859-1", "gb18030", "shift_jis"):
-            charset = "utf-8"
-        return data.decode(charset, "replace")
+    for mark, name in MARKS:
+        if data.startswith(mark):
+            return data[len(mark) :].decode(name, "replace")
+    charset = charset.split(";")[0].strip(" \"'").lower()
+    if not charset.startswith("utf-16"):
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            pass
+    if charset not in CHARSETS and (match := DECLARED.search(data[:4096])):
+        charset = match[1].decode("ascii", "replace").lower()
+    codec = CHARSETS.get(charset, "utf-8")
+    return guess(data) if codec == "utf-8" else data.decode(codec, "replace")
 
 
 def get(url, *, api_key=None, allow_pdf=False, script=False):

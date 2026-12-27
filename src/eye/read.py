@@ -141,6 +141,24 @@ def html_page(response):
     )
 
 
+def plain_text(response):
+    return Document(
+        urlsplit(response.url).hostname or "stdin",
+        response.url,
+        "text",
+        [CONTROLS.sub("", x).rstrip() for x in response.text.splitlines() if x.strip()],
+    )
+
+
+def xml_lines(text):
+    """One line per element with text, such as the addresses in a sitemap."""
+    for node in ElementTree.fromstring(text).iter():
+        name = node.tag.split("}")[-1]
+        values = [clean(node.text or "")] + [f"{k.split('}')[-1]}={v}" for k, v in node.items()]
+        if value := " ".join(filter(None, values)):
+            yield f"{name}: {value}"
+
+
 def parse(response: Response, pages=None):
     text = response.text
     if isinstance(text, bytes):
@@ -168,17 +186,14 @@ def parse(response: Response, pages=None):
             blocks,
             [(d.title, d.url) for d in items],
         )
+        if not items:
+            doc = plain_text(Response(response.url, "\n".join(xml_lines(text)), response.mime))
     elif "html" in response.mime or re.match(
         r"\s*<(!doctype html|html|body|main|article|h1|p)\b", text, re.I
     ):
         doc = html_page(response)
     else:
-        doc = Document(
-            urlsplit(response.url).hostname or "stdin",
-            response.url,
-            "text",
-            [CONTROLS.sub("", x).rstrip() for x in text.splitlines() if x.strip()],
-        )
+        doc = plain_text(response)
     if not any(doc.blocks):
         raise EyeError("No readable text. Try a static page or pipe text into eye -")
     return doc
@@ -204,7 +219,8 @@ def read_input(stream, name="stdin", pages=None):
         raise EyeError("Input exceeds 4 MiB")
     if data.startswith(b"%PDF-") or name.lower().endswith(".pdf"):
         return parse(Response(name, data, "application/pdf"), pages)
-    if b"\x00" in data[:8192]:
+    utf16 = data.startswith((b"\xff\xfe", b"\xfe\xff"))
+    if b"\x00" in data[:8192] and not utf16:
         raise EyeError("Expected UTF-8 text, HTML, a feed or a text PDF")
     mime = "text/html" if name.lower().endswith((".html", ".htm")) else "text/plain"
     return parse(Response(name, decode(data), mime), pages)
