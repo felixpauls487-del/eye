@@ -16,7 +16,7 @@
 
 [Windows x64 desktop ZIP](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-desktop-windows-x64.zip) · [Setup and controls](docs/desktop.md)
 
-Extract the ZIP and open `Eye-Desktop.exe`. Drop up to five links, text PDFs or other documents, move the token slider and click **Copy for AI**. Select one source and choose **Changes** to review additions and removals against the same snapshots used by the CLI.
+Extract the ZIP and open `Eye-Desktop.exe`. Search the web from the top bar or drop up to five links, text PDFs or other documents, move the token slider and click **Copy for AI**. Collect quotes and notes on the desk, ask a model after reviewing the exact request, or choose **Changes** to compare a source against the same snapshots used by the CLI.
 
 In the terminal, try `eye -i --demo`. Drag the bar below the reader, press F9 to compare versions and Ctrl+Y to copy. For a single command use `eye --batch report.pdf https://example.org --budget 2000 --copy`.
 

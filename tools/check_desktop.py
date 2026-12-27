@@ -1,5 +1,6 @@
-"""Exercise the installed desktop offscreen in CI. No live clipboard or user files."""
+"""Exercise the installed desktop offscreen in CI. No live network, clipboard or user files."""
 
+import json
 import os
 import runpy
 import sys
@@ -9,28 +10,33 @@ from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QDropEvent, QTextLayout
-from PySide6.QtWidgets import QApplication
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QPushButton
 
-from eye import __version__, _native
-from eye.changes import load
-from eye.read import read_file
+from eye import __version__, _native, agents, engine
+from eye.changes import Review, load
+from eye.intake import Source
+from eye.net import EyeError
+from eye.read import Document, read_file
 from eye.window import Window, source_values
 
+WEB = "https://example.org/"
 
-def wait(app, window):
+
+def settle(app, window):
     until = time.monotonic() + 35
     while time.monotonic() < until:
         app.processEvents()
-        if (
-            window.loading is None
-            and window.rendering is None
-            and not window.debounce.isActive()
-            and not window.queued
-        ):
-            assert window.report is not None, window.warning.text()
-            return window.report
-        time.sleep(0.012)
+        if window.idle:
+            return
+        time.sleep(0.01)
     raise TimeoutError(window.warning.text())
+
+
+def wait(app, window):
+    settle(app, window)
+    assert window.report is not None, window.warning.text()
+    return window.report
 
 
 def check_glyphs(widget):
@@ -48,45 +54,29 @@ def check_glyphs(widget):
     assert len(glyphs) >= len(text.replace(" ", "")) and all(glyphs), glyphs
 
 
-def test_window(root, app, *, screenshots=False):
-    window = Window("ru")
-    if screenshots:
-        window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-    window.show()
+def fake_search(query, source, limit):
+    assert (query, source, limit) == ("sqlite search", "wiki", 5)
+    hits = [
+        Document("First <b>hit</b>", WEB + "one", "wiki", ["Snippet about sqlite"]),
+        Document("Second hit", WEB + "two", "wiki", ["Another snippet"]),
+        Document("Broken hit", WEB + "broken", "wiki", ["Kept snippet"]),
+    ]
+    return hits, ["web: no results. Using Wikipedia, GitHub, Hacker News and Wiby"]
 
-    def capture(name):
-        if screenshots:
-            app.processEvents()
-            pictures = Path("desktop-preview")
-            pictures.mkdir(exist_ok=True)
-            assert window.grab().save(str(pictures / f"{name}.png"))
 
-    app.processEvents()
-    capture("welcome")
-    window.demo_button.click()
-    sample = wait(app, window)
-    assert sample.stats["after"] <= 128 and "demo://maps" in sample.text
-    window.diff.click()
-    change = wait(app, window)
-    assert change.stats["added"] == change.stats["removed"] == 1
-    assert "14 days" in window.preview.toPlainText()
-    capture("changes")
-    window.context.click()
-    window.presets[0].click()
-    assert wait(app, window).stats["saved_pct"] == 0
-    assert window.value.text() == "Всё" and window.slider.value() == window.slider.maximum()
-    capture("context")
-    window.slider.setValue(120)
-    assert wait(app, window).stats["after"] <= 120
-    assert window.value.text() == "120" and not window.full
-    if screenshots:
-        check_glyphs(window.copy_button)
-        check_glyphs(window.preview)
-        window.close()
-        print("Verified native desktop rendering and Cyrillic glyphs")
-        return
-    window.clear.click()
-    window.presets[0].click()
+def fake_read(url, pages=None):
+    if url.endswith("broken"):
+        raise EyeError("example.org returned HTTP 404")
+    if url.endswith("long.pdf") and pages != (2, 3):
+        raise EyeError("PDF has 214 pages. Select up to 60 with --pages 1-60")
+    name = url.rsplit("/", 1)[-1]
+    links = [("Runners guide", WEB + "runners"), ("Streams guide", WEB + "streams")]
+    return Document(name, url, "page", [f"Text of {name} about sqlite search"], links)
+
+
+def check_files(root, app, window):
+    window.close_all()
+    window.presets.buttons["full"].click()
     first = root / "example file.txt"
     first.write_text("\n".join(f"Line {n} about water" for n in range(1500)), encoding="utf-8")
     pdf = root / "guide.pdf"
@@ -111,64 +101,351 @@ def test_window(root, app, *, screenshots=False):
     window.dropEvent(event)
     assert event.isAccepted(), window.warning.text()
     both = wait(app, window)
+    page = window.pages["read"]
     assert len(both.docs) == 2 and "[p.1] Local PDF fixture" in both.text, window.warning.text()
-    assert not window.diff.isEnabled()
+    assert window.page == "read" and not page.view.buttons["changes"].isEnabled()
     window.select(0)
-    window.presets[2000].click()
+    window.presets.buttons[2000].click()
     small = wait(app, window)
     assert small.stats["after"] <= 2000
     window.slider.setValue(8000)
-    assert not window.copy_button.isEnabled()
+    assert not page.copy.isEnabled()
     large = wait(app, window)
     assert small.stats["after"] < large.stats["after"] <= 8000
+    window.presets.buttons["auto"].click()
+    auto = wait(app, window)
+    assert window.value.text() == "Авто" and auto == window.view.preview(None)
     window.slider.setValue(1800)
     window.slider.setValue(320)
     window.focus_field.setText("Line 1193")
     final = wait(app, window)
     assert final.stats["after"] <= 320 and "1193" in final.text
-    window.copy_button.click()
+    page.copy.click()
     assert app.clipboard().text() == final.text
-    window.diff.click()
+    window.find()
+    page.needle.setText("line 1193")
+    assert len(window.preview.hits) == 1 and page.hits.text() == "1 / 1"
+    window.escape()
+    assert page.finder.isHidden() and not window.preview.hits
+
+    # Snapshots. Only an explicit click on a complete comparison writes one.
+    page.view.buttons["changes"].click()
     assert wait(app, window).stats["change"] == "baseline"
     path = window.view.baseline_path
     assert not path.exists()
-    window.accept.click()
+    page.accept.click()
     wait(app, window)
     before = load(path)
     first.write_text("Only this line remains.")
-    window.diff.click()
+    page.view.buttons["changes"].click()
     wait(app, window)
-    window.reload.click()
+    page.reload.click()
     preview = wait(app, window)
-    assert preview.stats["omitted_changes"] and not window.accept.isEnabled()
+    assert preview.stats["omitted_changes"] and not page.accept.isEnabled()
+    assert "Часть изменений скрыта" in window.warning.text()
     assert load(path) == before
-    window.presets[0].click()
+    window.presets.buttons["full"].click()
     assert wait(app, window).stats["removed"] == 1500
-    window.accept.click()
+    page.accept.click()
     wait(app, window)
     assert load(path)[-1] == "Only this line remains."
+
     # A failed reload keeps the last loaded text and says that it is not fresh.
     moved = pdf.rename(root / "moved.pdf")
-    window.reload.click()
+    page.reload.click()
     assert wait(app, window).docs[0].title == first.name
     assert [item.origin for item in window.items] == [first, pdf] and window.selected == 0
-    assert "Не обновлено" in window.warning.text(), window.warning.text()
+    assert "guide.pdf: Файл не найден" in window.warning.text(), window.warning.text()
     window.select(1)
     assert "[p.1] Local PDF fixture" in wait(app, window).text
+    window.show_changes()
+    wait(app, window)
+    assert window.meta.text() == "Источник не обновлён" and not page.accept.isEnabled()
     moved.rename(pdf)
-    window.reload.click()
+    page.reload.click()
     wait(app, window)
     assert len(window.items) == 2 and window.selected == 1 and not window.warning.text()
+    assert isinstance(window.view, Review) and page.accept.isEnabled()
+    window.close_source(0)
+    assert wait(app, window).docs[0].source == "pdf"
+    window.back()
+    assert len(wait(app, window).docs) == 1 and len(window.items) == 2
+    target = root / "report.json"
+    window.write(target, window.report.text)
+    saved = json.loads(target.read_text(encoding="utf-8"))
+    assert saved["text"] == window.report.text and saved["stats"] == window.report.stats
+    (root / "notes.md").write_text("keep")
+    window.write(root / "notes", "new")
+    assert (root / "notes.md").read_text() == "keep" and "FileExistsError" in window.warning.text()
+    window.close_all()
+    window.query.setText(f'"{first}" {pdf}')
+    window.submit()
+    assert len(wait(app, window).docs) == 2
+
+
+def check_search(app, window):
+    engine.search, engine.read = fake_search, fake_read
+    window.close_all()
+    window.presets.buttons[2000].click()
+    window.set_source("wiki")
+    window.query.setText("sqlite search")
+    QTest.keyClick(window.query, Qt.Key.Key_Return)
+    assert window.busy and window.halt.isVisibleTo(window)
+    settle(app, window)
+    results = window.pages["search"]
+    assert window.page == "search" and results.list.count() == 3
+    assert "ничего не найдено. Ищу в Википедии" in window.warning.text()
+    QTest.keyClick(results.list, Qt.Key.Key_Space)
+    results.list.setCurrentRow(2)
+    QTest.keyClick(results.list, Qt.Key.Key_Space)
+    results.open.click()
+    report = wait(app, window)
+    # A page that fails to open keeps its search snippet, as in the terminal.
+    assert [doc.title for doc in report.docs] == ["one", "Broken hit"]
+    assert "Kept snippet" in report.text and "оставлено описание" in window.warning.text()
+    assert window.focus_field.text() == "sqlite search"
     window.select(0)
     wait(app, window)
-    window.remove.click()
-    assert wait(app, window).docs[0].source == "pdf"
+    window.show_links()
+    assert results.list.count() == 2 and window.hits_kind == "links"
+    results.filter.setText("streams")
+    assert [doc.url for doc in results.list.chosen()] == [WEB + "streams"]
+    results.more.click()
+    wait(app, window)
+    assert [item.origin for item in window.items][-1] == WEB + "streams"
+    window.back()
+    assert window.page == "search" and results.list.count() == 2
+    window.back()
+    settle(app, window)
+    assert window.page == "read" and len(window.items) == 2
+    window.back()
+    assert window.page == "search" and window.hits_title == "sqlite search"
+    window.forward()
+    settle(app, window)
+    assert window.page == "read" and len(window.items) == 2
+
+    # A long PDF explains the limit and offers a page range.
+    window.query.setText(WEB + "long.pdf")
+    window.submit()
+    settle(app, window)
+    assert "страниц: 214" in window.warning.text() and "--" not in window.warning.text()
+    assert window.fix.isVisibleTo(window)
+    window.fix.click()
+    sheet = window.overlay.sheet
+    sheet.pages.setText("2-3")
+    sheet.accept()
+    wait(app, window)
+    assert window.items[-1].source == Source(WEB + "long.pdf", "2-3")
+    window.query.setText("gh:owner/repo r:Python")
+    window.submit()
+    settle(app, window)
+    assert [item.origin for item in window.items][-2:] == ["gh:owner/repo", "r:Python"]
+    window.query.setText(WEB + "sixth")
+    window.submit()
+    assert "Открыто пять источников" in window.warning.text()
+
+    # Stopping a read ignores its late result.
+    window.close_all()
+    engine.read = lambda url, pages: (time.sleep(0.4), fake_read(url, pages))[1]
+    window.query.setText(WEB + "slow")
+    window.submit()
+    window.escape()
+    settle(app, window)
+    time.sleep(0.5)
+    app.processEvents()
+    assert not window.items and not window.busy
+    engine.read = fake_read
+
+
+def check_agents(app, window):
+    window.query.setText(WEB + "article")
+    window.submit()
+    report = wait(app, window)
+    window.pin()
+    desk = window.pages["desk"]
+    assert window.desk.pins == [report.text.strip()]
+    window.go("desk")
+    desk.note.setPlainText("Короткий ответ")
+    QTest.keyClick(desk.note, Qt.Key.Key_Return)
+    assert window.desk.pins[-1] == "Короткий ответ" and not desk.note.toPlainText()
+    window.drop_pin(1)
+    window.toast.act()
+    assert window.desk.pins[-1] == "Короткий ответ"
+    desk.task.setPlainText("Сравни версии")
+    desk.build.click()
+    window.copy()
+    assert app.clipboard().text().startswith("## Задача\nСравни версии")
+    assert WEB + "article" in app.clipboard().text()
+
+    page = window.pages["ai"]
+    sent = []
+
+    def send(request):
+        sent.append(request)
+        if len(sent) == 1:
+            raise EyeError("openai · HTTP 401 · check API key")
+        return "# Итог\nОтвет <img src=x>"
+
+    agents.send = send
+    window.go("ai")
+    page.text.setPlainText("Что нового?")
+    window.prepare_text()
+    assert window.pending is None  # No model yet.
+    page.model.setText("test-model")
+    window.prepare_text()
+    sheet = window.overlay.sheet
+    assert window.pending is None and sheet.input.echoMode() == sheet.input.EchoMode.Password
+    sheet.input.setText("secret-key")
+    sheet.accept()
+    assert window.desk.agent.key_status == "session" and window.overlay.sheet is None
+    window.prepare_text()
+    app.processEvents()
+    review = page.request.toPlainText()
+    assert "Что нового?" in review and WEB + "article" in review and "secret-key" not in review
+    # The Enter that opened the review must not send it.
+    QTest.keyClick(app.focusWidget(), Qt.Key.Key_Return)
+    window.escape()
+    assert not sent and window.pending is None and page.text.toPlainText() == "Что нового?"
+    window.prepare_text()
+    window.send()
+    settle(app, window)
+    assert len(sent) == 1 and "проверьте ключ" in window.warning.text()
+    assert page.text.toPlainText() == "Что нового?" and not window.transcript()
+    window.prepare_text()
+    window.send()
+    settle(app, window)
+    assert window.transcript()[0][:2] == ("Что нового?", "# Итог\nОтвет <img src=x>")
+    assert not window.desk.dialogue and not page.text.toPlainText()
+    window.set_kind("chat")
+    page.text.setPlainText("Продолжай")
+    window.prepare_text()
+    window.send()
+    settle(app, window)
+    assert len(window.desk.dialogue) == 1 and "1 / 3" in page.context.text()
+    window.copy_reply(0)
+    assert app.clipboard().text() == "# Итог\nОтвет <img src=x>"
+    window.pin_reply(0)
+    assert len(window.desk.pins) == 3
+    page.quick[0].click()
+    assert "сводку" in window.pending.question
+    window.escape()
+    window.clear_key()
+    assert window.desk.agent.key_status != "session"
+    window.reset_dialogue()
+    assert not window.transcript() and not window.desk.dialogue
+
+
+def check_shell(root, app, window):
+    window.open_palette("/links")
+    sheet = window.overlay.sheet
+    assert sheet.list.count() == 1
+    sheet.run()
+    assert window.page == "search" and window.hits_kind == "links"
+    window.query.setText("/desk")
+    window.submit()
+    assert window.overlay.sheet is not None
+    window.overlay.sheet.run()
+    assert window.page == "desk"
+    window.set_language("en")
+    assert window.pages["read"].copy.text() == "Copy for AI"
+    window.set_theme("light")
+    window.set_limit(7)
+    for page in ("search", "read", "desk", "ai", "settings"):
+        window.nav[page].click()
+        app.processEvents()
+        assert window.page == page
+    again = Window()
+    assert (again.ru, again.theme, again.limit) == (False, "light", 7)
+    again.close()
+    window.set_language("ru")
+
+    # Web text never becomes markup, not even in a tooltip.
+    window.items = [
+        window.items[0].__class__(Source(WEB), Document("<img src=x>", WEB, "page", ["Text"]))
+    ]
+    window.select(0)
+    wait(app, window)
+    tabs = [w for w in window.findChildren(QPushButton) if w.toolTip()]
+    assert not any("<img" in w.toolTip() for w in tabs)
+    assert "<img src=x>" in window.preview.toPlainText()
+
+    # A large document arrives in small steps while the window keeps answering.
+    big = root / "big.txt"
+    big.write_text("\n".join(f"Line {n} about water" for n in range(60000)), encoding="utf-8")
+    window.close_all()
+    window.presets.buttons["full"].click()
+    window.add([str(big)])
+    longest = 0
+    until = time.monotonic() + 60
+    while time.monotonic() < until and not (window.report and window.idle):
+        started = time.monotonic()
+        app.processEvents()
+        longest = max(longest, time.monotonic() - started)
+        time.sleep(0.001)
+    assert window.preview.document().blockCount() > 60000
+    print(f"Longest pause with a large document: {longest:.2f} s")
+
+
+def test_window(root, app, *, screenshots=False):
+    window = Window("ru")
+    window.set_theme("dark")
+    if screenshots:
+        window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    window.show()
+
+    def capture(name):
+        if screenshots:
+            app.processEvents()
+            pictures = Path("desktop-preview")
+            pictures.mkdir(exist_ok=True)
+            assert window.grab().save(str(pictures / f"{name}.png"))
+
+    app.processEvents()
+    capture("welcome")
+    page = window.pages["read"]
+    window.demo()
+    sample = wait(app, window)
+    assert sample.stats["after"] <= 128 and "demo://maps" in sample.text
+    page.view.buttons["changes"].click()
+    change = wait(app, window)
+    assert change.stats["added"] == change.stats["removed"] == 1
+    assert "14 days" in window.preview.toPlainText() and not page.accept.isVisibleTo(window)
+    capture("changes")
+    page.view.buttons["text"].click()
+    window.presets.buttons["full"].click()
+    assert wait(app, window).stats["saved_pct"] == 0
+    assert window.value.text() == "Всё" and window.slider.value() == window.slider.maximum()
+    capture("context")
+    window.slider.setValue(120)
+    assert wait(app, window).stats["after"] <= 120
+    assert window.value.text() == "120" and not window.full
+    window.demo()
+    window.close_all()
+    assert window.value.value() == 2000
+    window.back()
+    wait(app, window)
+    if screenshots:
+        for name in ("desk", "ai", "settings"):
+            window.go(name)
+            capture(name)
+        window.set_theme("light")
+        window.go("read")
+        capture("light")
+        check_glyphs(page.copy)
+        check_glyphs(window.preview)
+        window.close()
+        print("Verified native desktop rendering and Cyrillic glyphs")
+        return
+    check_files(root, app, window)
+    check_search(app, window)
+    check_agents(app, window)
+    check_shell(root, app, window)
     window.close()
     print(
         "Verified desktop",
         __version__,
         sys.platform,
-        "text, PDF, drop, focus, budget, snapshot, diff, clipboard",
+        "files, budget, snapshots, search, links, history, desk, agents, themes, language",
     )
 
 
@@ -181,7 +458,10 @@ if __name__ == "__main__":
     assert _native.available()
     with TemporaryDirectory() as temp:
         os.environ["EYE_STATE_DIR"] = temp
+        os.environ["EYE_AGENTS_FILE"] = str(Path(temp) / "missing.json")
+        for name in ("EYE_AGENT", "EYE_LANG", "OPENAI_MODEL", "OPENAI_API_KEY"):
+            os.environ.pop(name, None)
         app = QApplication(["eye-desktop"])
         assert app.platformName() == ("windows" if native else "offscreen")
         app.setStyle("Fusion")
-        test_window(Path(temp), app, screenshots=native)
+        test_window(Path(temp).resolve(), app, screenshots=native)

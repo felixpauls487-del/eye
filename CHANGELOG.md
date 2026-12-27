@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Rebuild Eye Desktop around separate sections for search, reading, the desk, AI and settings, in dark and light themes. Search all providers, follow page links, go back and forward, find text, pin quotes, write notes and prepare a prompt.
+- Ask a model or hold a conversation from the desktop with the same profiles as the terminal. Every request opens a preview first. Session keys stay in memory.
+- Set a page range, scan recognition or page scripts for one source. Save cited text as Markdown, plain text or JSON. Open every action with Ctrl+K.
+- Keep a source and its earlier text when a reload fails. Show errors in the interface language without command-line flags.
+- Load long documents in small steps, reuse a comparison while the budget changes and exit at once when the window closes during a download.
+
 ## 0.5.2 • 2026-12-26
 
 - Open Eye Desktop with the optional Qt interface. Read up to five links and local files, tune the token budget, compare snapshots and copy cited text for AI.

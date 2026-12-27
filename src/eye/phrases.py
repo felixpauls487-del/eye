@@ -1,0 +1,314 @@
+"""Desktop wording for errors shared with the terminal. No command-line flags on screen."""
+
+import re
+
+# Pattern, English and Russian. English is empty where the original text already fits.
+# Reports can join several notes, so every pattern replaces its own part of the text.
+RULES = tuple(
+    (re.compile(pattern), en, ru)
+    for pattern, en, ru in (
+        # Network
+        (
+            r"Use a public HTTP\(S\) URL without credentials on port 80 or 443",
+            "",
+            "Нужна публичная ссылка HTTP(S) без логина и пароля, порт 80 или 443",
+        ),
+        (
+            r"Local and non-public destinations are disabled",
+            "",
+            "Локальные и закрытые адреса не читаются",
+        ),
+        (r"No public address found", "", "Публичный адрес не найден"),
+        (r"DuckDuckGo unavailable", "", "DuckDuckGo недоступен"),
+        (r"(\S+) returned HTTP (\d+)", "", r"\1 ответил ошибкой HTTP \2"),
+        (r"Unsupported content type: (\S+)", "", r"Неподдерживаемый тип данных: \1"),
+        (r"Response exceeds 4 MiB", "", "Страница больше 4 МиБ"),
+        (r"Could not read (\S+) \((\w+)\)", "", r"Не удалось прочитать \1 (\2)"),
+        (r"Too many redirects", "", "Слишком много перенаправлений"),
+        (r"Expected JSON from the provider", "", "Источник прислал неожиданный ответ"),
+        (r"Unexpected API host", "", "Неожиданный адрес API"),
+        (r"Refusing API redirect", "", "API перенаправляет на другой адрес. Запрос остановлен"),
+        # PDF and files
+        (
+            r"PDF has (\d+) pages\. Select up to (\d+) with --pages 1-\d+",
+            r"This PDF has \1 pages. Choose up to \2 of them in Reading options",
+            r"В PDF страниц: \1. Выберите не больше \2 в параметрах чтения",
+        ),
+        (
+            r"Use --pages 3 or --pages 2-6",
+            "Enter pages as 3 or 2-6",
+            "Укажите страницы в виде 3 или 2-6",
+        ),
+        (
+            r"Choose 1–(\d+) consecutive pages, starting at page 1 or later",
+            "",
+            r"Выберите от 1 до \1 страниц подряд, начиная с первой или позже",
+        ),
+        (r"This PDF is encrypted", "", "PDF зашифрован"),
+        (
+            r"Too much PDF text\. Choose fewer pages with --pages",
+            "Too much PDF text. Choose fewer pages in Reading options",
+            "В PDF слишком много текста. Выберите меньше страниц в параметрах чтения",
+        ),
+        (
+            r"Could not parse PDF\. Try a PDF with a readable text layer",
+            "",
+            "Не удалось разобрать PDF. Нужен файл с текстовым слоем",
+        ),
+        (
+            r"No PDF text found\. Scanned pages need OCR first",
+            "No PDF text found. Turn on scan recognition in Reading options",
+            "В PDF нет текста. Для скана включите распознавание в параметрах чтения",
+        ),
+        (r"No PDF text found", "", "В PDF нет текста"),
+        (
+            r"--pages only applies to PDFs",
+            "A page range only applies to PDFs",
+            "Диапазон страниц работает только для PDF",
+        ),
+        (r"Cannot parse XML feed", "", "Не удалось разобрать ленту"),
+        (
+            r"No readable text\. Try a static page or pipe text into eye -",
+            "No readable text. The page may need JavaScript",
+            "На странице нет текста. Возможно, ей нужен JavaScript",
+        ),
+        (r"Input exceeds 4 MiB", "The file exceeds 4 MiB", "Файл больше 4 МиБ"),
+        (
+            r"Expected UTF-8 text, HTML, a feed or a text PDF",
+            "",
+            "Нужен текст в UTF-8, HTML, лента или PDF с текстом",
+        ),
+        (
+            r"Expected a local file\. Check the path after --file",
+            "File not found",
+            "Файл не найден",
+        ),
+        (r"Cannot read local file \((\w+)\)", "", r"Не удалось прочитать файл (\1)"),
+        (r"Cannot read PDF file", "", "Не удалось прочитать PDF"),
+        # Inputs
+        (
+            r"Open up to five files or URLs together",
+            "",
+            "Одновременно можно открыть до пяти файлов и ссылок",
+        ),
+        (r"Quote each path containing spaces", "", "Возьмите в кавычки путь с пробелами"),
+        (r"Invalid input", "", "Некорректный ввод"),
+        (
+            r"Paste HTTP\(S\) URLs, or drop files from your file manager",
+            "Paste HTTP(S) links or drop files",
+            "Вставьте ссылки HTTP(S) или перетащите файлы",
+        ),
+        (r"Invalid file URL", "", "Некорректный адрес файла"),
+        (r"Expected a local file URL", "", "Нужен файл на этом компьютере"),
+        (r"Use HTTP\(S\) or local files only", "", "Подходят только ссылки HTTP(S) и файлы"),
+        (
+            r"Choose text, a feed, HTML or a text PDF",
+            "",
+            "Подходят текст, лента, HTML и PDF с текстом",
+        ),
+        (r"Drop files or web links", "", "Перетащите файлы или ссылки"),
+        (r"Choose a source", "", "Выберите источник"),
+        (
+            r"Use yt:VIDEO_ID with an 11-character ID",
+            "",
+            "Нужен адрес yt:ID, где ID из 11 символов",
+        ),
+        (r"Use r:subreddit", "", "Нужен адрес вида r:Python"),
+        (r"Use gh:owner/repository", "", "Нужен адрес вида gh:владелец/репозиторий"),
+        (r"Enter a search query", "", "Введите запрос"),
+        # Search and social pages
+        (
+            r"Set BRAVE_SEARCH_API_KEY or choose --source auto",
+            "Brave Search needs BRAVE_SEARCH_API_KEY in the environment",
+            "Для Brave Search задайте переменную окружения BRAVE_SEARCH_API_KEY",
+        ),
+        (
+            r"Using Wikipedia, GitHub, Hacker News and Wiby",
+            "",
+            "Ищу в Википедии, GitHub, Hacker News и Wiby",
+        ),
+        (r"(\w[\w-]*): no results", "", r"\1: ничего не найдено"),
+        (
+            r"(\w[\w-]*): invalid provider response",
+            "",
+            r"\1: источник прислал неожиданный ответ",
+        ),
+        (r"Reddit unavailable", "", "Reddit недоступен"),
+        (
+            r"Only (?:Reddit )?links indexed by Hacker News are shown\.",
+            "",
+            "Показаны только ссылки, сохранённые в Hacker News.",
+        ),
+        (r"\(kept search snippet\)", "", "(оставлено описание из поиска)"),
+        (
+            r"Expected an 11-character YouTube video ID",
+            "",
+            "Нужен ID видео YouTube из 11 символов",
+        ),
+        (
+            r"No public captions returned\. Showing YouTube metadata only\.",
+            "",
+            "Открытых субтитров нет. Показано только описание видео.",
+        ),
+        (r"Reddit returned no public posts", "", "На Reddit нет открытых записей"),
+        (r"Unrecognized public page format", "", "Незнакомый формат страницы"),
+        (
+            r"No outgoing links found\. Read an HTML page or feed first",
+            "No outgoing links on this page",
+            "На странице нет ссылок",
+        ),
+        # Selection and snapshots
+        (
+            r"(\d+) source\(s\) omitted to fit budget",
+            r"Sources left out by the token budget: \1",
+            r"Не вошло в бюджет источников: \1",
+        ),
+        (
+            r"Budget too small for a source citation\. Increase --budget",
+            "The budget is too small even for one citation. Increase it",
+            "Бюджет мал даже для одной цитаты. Увеличьте его",
+        ),
+        (
+            r"Budget too small for (?:the change summary|whole changes)\. Increase --budget",
+            "The budget is too small to show the changes. Increase it",
+            "Бюджет мал, чтобы показать изменения. Увеличьте его",
+        ),
+        (
+            r"Incomplete comparison\. Use /full or increase the budget\.",
+            "Some changes are hidden. Choose Full to see and save them all",
+            "Часть изменений скрыта. Нажмите «Всё», чтобы увидеть их и сохранить снимок",
+        ),
+        (
+            r"Cannot load cl100k_base\. Connect once to download the tokenizer\.",
+            "Connect to the internet once to download the token vocabulary",
+            "Подключитесь к интернету: при первом запуске скачивается словарь токенов",
+        ),
+        (
+            r"Review all changes before saving the snapshot",
+            "",
+            "Просмотрите все изменения перед сохранением снимка",
+        ),
+        (r"No snapshot for this source", "", "Для этого источника снимков нет"),
+        (
+            r"The snapshot has changed\. Review again before saving",
+            "",
+            "Снимок изменился в другом окне. Откройте сравнение ещё раз",
+        ),
+        (r"Could not save the snapshot", "", "Не удалось сохранить снимок"),
+        (r"Unreadable baseline at (.+)", r"Unreadable snapshot at \1", r"Снимок не читается: \1"),
+        (
+            r"Cannot store baseline\. Check EYE_STATE_DIR",
+            "Cannot write to the snapshot folder",
+            "Нет доступа к папке снимков",
+        ),
+        (
+            r"Open one direct URL or local file to compare versions",
+            "Select one source to compare versions",
+            "Для сравнения выберите один источник",
+        ),
+        (
+            r"Sample comparison",
+            "This is a sample comparison. It never writes a snapshot",
+            "Это пример сравнения. Снимок при нём не сохраняется",
+        ),
+        # Scans and scripts
+        (
+            r"OCR needs the Python package with the ocr extra\. See README",
+            "Scan recognition needs the ocr extra",
+            "Для распознавания нужен пакет с дополнением ocr",
+        ),
+        (r"Use --ocr on a PDF", "Only a PDF can be recognized", "Распознать можно только PDF"),
+        (
+            r"OCR reads up to 10 pages\. Choose a range with --pages",
+            "Up to 10 pages can be recognized at a time. Enter a range",
+            "За раз распознаётся до 10 страниц. Укажите диапазон",
+        ),
+        (
+            r"OCR failed\. Check the PDF, language data and TESSDATA_PREFIX",
+            "Recognition failed. Check the PDF and the connection for the first download",
+            "Распознать не удалось. Проверьте PDF и связь: при первом запуске скачивается модель",
+        ),
+        (r"OCR found no readable text", "", "Распознавание не нашло текста"),
+        (
+            r"OCR can misread words and numbers\.",
+            "",
+            "При распознавании возможны ошибки в словах и числах.",
+        ),
+        (
+            r"Unrecognized OCR model\. Set TESSDATA_PREFIX to your local tessdata folder",
+            "",
+            "Скачанная модель не прошла проверку. Укажите свою папку tessdata в TESSDATA_PREFIX",
+        ),
+        (
+            r"Rendering needs the Python package with the render extra\. See README",
+            "Running page scripts needs the render extra",
+            "Для запуска скриптов нужен пакет с дополнением render",
+        ),
+        (
+            r"--render requires an HTML page",
+            "Only an HTML page can run scripts",
+            "Скрипты есть только у HTML-страниц",
+        ),
+        (
+            r"Rendering failed\. Check Chromium installation or read the static URL",
+            "The page did not load with scripts. Check Chromium or read it without them",
+            "Страница со скриптами не открылась. Проверьте Chromium или читайте без скриптов",
+        ),
+        (r"Rendered HTML exceeds 4 MiB", "", "Страница после запуска скриптов больше 4 МиБ"),
+        # Desk and agents
+        (r"Already on desk", "Already on the desk", "Это уже на столе"),
+        (r"Nothing to add", "", "Нечего добавить"),
+        (
+            r"Desk limit · 20 items or 200,000 characters",
+            "The desk is full: 20 items or 200,000 characters",
+            "Стол заполнен: до 20 материалов и 200 000 символов",
+        ),
+        (
+            r"Invalid agents\.json\. Check names, URL, model and key_env in the agent guide",
+            "",
+            "Ошибка в agents.json. Проверьте имена, адреса, модели и key_env",
+        ),
+        (r"Unknown agent\. Try eye --agents", "Unknown profile", "Нет такого профиля"),
+        (
+            r"Use a non-empty key without whitespace or control characters",
+            "Enter a key without spaces",
+            "Введите ключ без пробелов",
+        ),
+        (
+            r"Agent input exceeds 4 MiB\. Reduce the context first\.",
+            "The request exceeds 4 MiB. Use less material",
+            "Запрос больше 4 МиБ. Уменьшите объём материалов",
+        ),
+        (
+            r"Agent input contains invalid Unicode",
+            "The request contains invalid characters",
+            "В запросе есть недопустимые символы",
+        ),
+        (r"response exceeds 4 MiB", "", "ответ больше 4 МиБ"),
+        (r"timeout · request not retried", "", "нет ответа вовремя, повторно не отправлялось"),
+        (r"connection failed \((\w+)\)", "", r"нет соединения (\1)"),
+        (
+            r"no usable text in response · check API protocol",
+            "",
+            "в ответе нет текста, проверьте протокол профиля",
+        ),
+        (r"check model, protocol and input size", "", "проверьте модель, протокол и объём"),
+        (r"check API key", "", "проверьте ключ"),
+        (r"check model access", "", "проверьте доступ к модели"),
+        (r"check model and endpoint", "", "проверьте модель и адрес"),
+        (r"request timed out", "", "время ожидания вышло"),
+        (r"reduce the context", "", "уменьшите объём материалов"),
+        (r"rate limit or quota reached", "", "исчерпан лимит запросов или квота"),
+        (r"provider unavailable", "", "сервис недоступен"),
+        (r"check provider settings", "", "проверьте настройки сервиса"),
+        (r"retry after (\d+) s", "", r"повторить через \1 с"),
+    )
+)
+
+
+def explain(text, ru):
+    for pattern, en, translated in RULES:
+        replacement = translated if ru else en
+        if replacement:
+            text = pattern.sub(replacement, text)
+    return text

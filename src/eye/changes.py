@@ -5,7 +5,8 @@ import json
 import os
 from collections import Counter
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from functools import cached_property
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -47,17 +48,34 @@ def build_delta(doc, previous, focus=""):
     return Document(doc.title, doc.url, "changes", [message, *rows]), len(added), len(removed)
 
 
-def compare(view, previous, budget=None, unlimited=False):
+class Delta:
+    """One comparison with its token costs. Moving a slider only reselects rows."""
+
+    def __init__(self, doc, previous, focus):
+        self.doc, self.added, self.removed = build_delta(doc, previous, focus)
+        self.rows = self.doc.blocks[1:]
+        self.current = doc
+
+    @cached_property
+    def before(self):
+        return tokens(full(self.current, 1) + "\n")
+
+    @cached_property
+    def costs(self):
+        return [tokens(row + "\n") + 1 for row in self.rows]
+
+
+def compare(view, previous, budget=None, unlimited=False, delta=None):
     doc = view.docs[0]
     if previous is None:
         report = view.report(budget, unlimited)
         report.stats.update(change="baseline", added=0, removed=0)
         return report
-    delta, added, removed = build_delta(doc, previous, "" if unlimited else view.focus)
-    message, *rows = delta.blocks
+    delta = delta or Delta(doc, previous, "" if unlimited else view.focus)
+    message, rows = delta.doc.blocks[0], delta.rows
     # Omission of a sign can reverse the meaning of a change. Only show whole
     # entries and keep the old baseline when a user asks for a short preview.
-    before = tokens(full(doc, 1) + "\n")
+    before = delta.before
     target = None if unlimited else (budget or 1200)
     if target is not None:
         available = target - tokens(
@@ -66,25 +84,25 @@ def compare(view, previous, budget=None, unlimited=False):
         if available < 0:
             raise EyeError("Budget too small for the change summary. Increase --budget")
         shown = []
-        for row in rows:
-            cost = tokens(row + "\n") + 1
+        for row, cost in zip(rows, delta.costs, strict=True):
             if cost <= available:
                 shown.append(row)
                 available -= cost
-        delta.blocks = [message, *shown]
-    report = render([delta], unlimited=True)
+    else:
+        shown = rows
+    report = render([replace(delta.doc, blocks=[message, *shown])], unlimited=True)
     stats = report.stats
     if target is not None and stats["after"] > target:
         raise EyeError("Budget too small for whole changes. Increase --budget")
-    omitted = len(rows) + 1 - len(delta.blocks)
+    omitted = len(rows) - len(shown)
     if omitted:
         view.warnings.append(
             f"{omitted} changes omitted. Use --full to review and advance the baseline."
         )
     stats.update(
         change="changed" if rows else "unchanged",
-        added=added,
-        removed=removed,
+        added=delta.added,
+        removed=delta.removed,
         omitted_changes=omitted,
         before=before,
         budget=target or stats["after"],
@@ -140,13 +158,17 @@ class Review(View):
     """A frozen comparison. Moving a slider must never write a snapshot."""
 
     previous: list[str] | None = None
+    deltas: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def original(self):
         return View(self.docs, self.focus, self.warnings.copy(), self.baseline_path)
 
     def preview(self, budget=None, full=False):
         if self.previous is not None:
-            return compare(self.original(), self.previous, budget, full)
+            focus = "" if full else self.focus
+            if focus not in self.deltas:
+                self.deltas[focus] = Delta(self.docs[0], self.previous, focus)
+            return compare(self.original(), self.previous, budget, full, self.deltas[focus])
         report = super().preview(budget, full)
         report.stats.update(change="baseline", added=0, removed=0)
         return report

@@ -3,7 +3,6 @@
 import argparse
 import sys
 
-from .menu import language
 from .net import EyeError
 
 
@@ -14,7 +13,7 @@ def start(values, lang=None):
         raise EyeError(
             "Desktop needs Qt. Install the eye-web-cli[desktop] extra or download Eye Desktop."
         ) from exc
-    return run(values, lang or language())
+    return run(values, lang)
 
 
 def main():

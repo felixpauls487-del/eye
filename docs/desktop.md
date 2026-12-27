@@ -13,12 +13,27 @@ eye-desktop --lang en
 
 On minimal Linux systems, Qt needs a working desktop display and its graphics libraries. If Qt reports `libEGL.so.1` on Ubuntu, the runtime package is `libegl1`.
 
-1. Try **Example**, drag a file or paste HTTP(S) URLs into the left panel and press Enter. Use Ctrl+O to select files. Add up to five sources, each up to 4 MiB. PDFs require a text layer and up to 60 pages. For scans or longer files use the CLI with OCR or a page range.
-2. Select one document or **All sources**. Type a focus phrase, drag the budget slider or enter an exact number. Eye reuses the loaded text. The count includes source labels. Very small budgets can omit entire sources. Check the warning before copying.
-3. **Copy for AI** (Ctrl+Shift+C) copies the current cited text, including changes when selected. It does not open a chat or send data. The clipboard is shared with other applications. First use of token counting downloads the vocabulary.
-4. Select a single source and click **Changes**, then **Save snapshot** on the first visit. Use **Reload** (F5) to fetch the latest version. Compare it with the last saved text. Green + marks additions and red − marks deletions. Use **Full** if entries are omitted. Save only after review. **Context** exits without saving. The example uses two sample versions and never writes snapshots.
+The narrow menu on the left switches between five sections. The bar at the top works everywhere.
 
-Changes are checked on demand. Only snapshots you accept persist. The CLI and desktop use the same [snapshot rules](changes.md) for identical inputs and reading options. New local snapshots contain extracted text. The desktop does not run page scripts or call model providers.
+**Search.** Type a query and pick a provider next to it, or leave **Auto**. Press Space to mark up to five results and Enter to open them. A page that fails to open keeps its search snippet. **Links** on the reading page lists the outgoing links in the same view. Back and Forward (Alt+Left, Alt+Right) return to the last ten screens without another request.
+
+**Read.** Paste links, `gh:owner/repo`, `yt:VIDEO_ID`, `r:Python` or a file path into the top bar, press Ctrl+O, or drop files anywhere in the window. Up to five sources stay open, each up to 4 MiB. Results opened from a search replace them, everything else is added.
+
+- Drag the budget slider, type a number or choose **Auto**, 2k, 4k, 8k or **Full**. The count includes source labels. Very small budgets can omit entire sources. Check the warning before copying. First use of token counting downloads the vocabulary.
+- Type a focus phrase to rank passages by topic. Ctrl+F finds exact text in what is shown.
+- **Copy for AI** (Ctrl+Shift+C) copies the current cited text, including changes when selected. It does not open a chat or send data. The clipboard is shared with other applications. Ctrl+S saves the same text as .md, .txt or .json with the fields of `eye --json`.
+- **Reading options** reads one source again with a PDF page range, scan recognition or its own scripts. Recognition and scripts need the `ocr` and `render` [extras](readers.md#optional-features). The Windows ZIP does not include them.
+- Select one source and choose **Changes** (F9), then **Save snapshot** on the first visit. **Reload** (F5) fetches the latest version. Green + marks additions and red − marks deletions. Use **Full** if entries are omitted. Save only after review. If a source cannot be reloaded, Eye keeps the earlier text, marks its tab and does not let you save it as a new snapshot.
+
+**Desk.** Pin the current text with Ctrl+D and add your own notes, up to 20 items. Describe a task and click **Prepare** to build a prompt with sources. This happens on your computer.
+
+**AI.** Choose one of the [profiles](workbench.md#connect-a-profile), enter a model ID and, if the profile needs one, a key. The key stays in memory until you close the window. **About materials** asks one question about the desk, or about the open text when the desk is empty. **Conversation** sends the desk with the last three exchanges. Enter opens a preview with the exact text and address. Only **Send** (Ctrl+G) contacts the provider. After an error your question returns to the field, and nothing is sent again by itself.
+
+**Settings.** Choose a dark or light theme, the language and the number of search results. Eye remembers them in `desktop.json` next to the snapshots.
+
+Press Ctrl+K for a list of all commands. It also understands the terminal names, such as `/links` or `/source wiki`.
+
+Changes are checked on demand. Only snapshots you accept persist. The CLI and desktop use the same [snapshot rules](changes.md) for identical inputs and reading options. Snapshots contain extracted text. MCP and scripting remain in the `eye` command.
 
 ## Terminal
 
@@ -38,8 +53,13 @@ Terminal applications receive dropped paths as text when supported by the host. 
 
 **macOS, Linux и Windows с Python 3.10+.** Выполните команду установки из начала страницы. Запустите `eye-desktop --lang ru` или `eye --desktop --lang ru`. Для ускорения на Rust можно установить пакет своей архитектуры из релиза с опцией `[desktop]`.
 
-- Перетащите до пяти документов или ссылок. Ссылки можно вставить в поле слева и нажать Enter. Файлы можно выбрать через Ctrl+O. Предел на один источник — 4 МиБ. Для PDF нужен текстовый слой, до 60 страниц. Для сканов используйте OCR в CLI.
-- Выберите один источник или все сразу. Введите тему и подберите объём ползунком либо задайте число вручную. При первом подсчёте токенов Eye скачает словарь. Дальше при движении ползунка страница повторно не загружается.
-- Кнопка **В буфер для ИИ** копирует текущий текст вместе с источниками. Если бюджет мал, проверьте предупреждение о пропущенных источниках. Никаких запросов к модели Desktop не отправляет.
-- Откройте один источник, нажмите **Изменения** и сохраните первый снимок. В следующий раз откройте тот же адрес или нажмите **Обновить**. Зелёным отмечены добавления, красным — удаления. Если часть правок скрыта, нажмите **Всё** перед сохранением. Для выхода без записи откройте **Контекст**. Сравнение запускается вручную. Встроенный пример не пишет снимки на диск.
+- **Поиск.** Введите запрос в верхней строке, рядом выберите источник или оставьте **Авто**. Пробел отмечает до пяти результатов, Enter открывает. Кнопки «Назад» и «Вперёд» возвращают к десяти последним экранам без повторной загрузки.
+- **Чтение.** Вставьте в ту же строку ссылки, `gh:владелец/репозиторий`, `yt:ID`, `r:Python` или путь к файлу. Файлы можно выбрать через Ctrl+O или бросить в любое место окна. Одновременно открыто до пяти источников, каждый до 4 МиБ. Результаты поиска заменяют открытые источники, всё остальное добавляется.
+- **Бюджет.** Подберите объём ползунком, числом или кнопками **Авто**, 2k, 4k, 8k и **Всё**. При первом подсчёте токенов Eye скачает словарь. Если бюджет мал, проверьте предупреждение о пропущенных источниках.
+- **В буфер для ИИ** (Ctrl+Shift+C) копирует текст вместе с источниками и никуда его не отправляет. Ctrl+S сохраняет его в .md, .txt или .json.
+- **Параметры чтения** открывают источник заново: с диапазоном страниц PDF, распознаванием скана или запуском скриптов страницы. Для распознавания и скриптов нужны [дополнения](readers.md#optional-features) `ocr` и `render`. В архив для Windows они не входят.
+- **Изменения** (F9). Выберите один источник и сохраните первый снимок. В следующий раз откройте тот же адрес или нажмите F5. Зелёным отмечены добавления, красным — удаления. Если часть правок скрыта, нажмите **Всё** перед сохранением. Если источник не обновился, останется прежний текст с пометкой, а сохранить его как новый снимок нельзя.
+- **Стол.** Ctrl+D закрепляет текущий текст, ниже можно добавить заметки. Опишите задачу и нажмите **Собрать**, чтобы получить задание с источниками. Всё происходит на компьютере.
+- **ИИ.** Выберите [профиль](workbench.md#настройка), укажите ID модели и при необходимости ключ. Он хранится в памяти до закрытия окна. Enter показывает точный текст запроса и адрес. Запрос уходит только по кнопке **Отправить** (Ctrl+G). После ошибки вопрос возвращается в поле, повторной отправки нет.
+- **Настройки.** Тёмная или светлая тема, язык и число результатов. Ctrl+K открывает список всех команд, в нём работают и названия из терминала, например `/links`.
 - В терминале перетащите нижний ползунок, нажмите F3 для точного лимита, F9 для сравнения и Ctrl+Y для копирования. Команда `/accept` сохраняет новую версию, `/context` выходит без сохранения. В режиме `--plain` доступны `/budget 8000`, `/changes` и `/copy`. Если терминал не передаёт перетащенные пути, используйте `/batch "файл с пробелами.pdf" https://example.org`.

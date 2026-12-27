@@ -7,7 +7,7 @@ import pyperclip
 import pytest
 from textual import events
 
-from eye import cli, compact, engine, intake
+from eye import changes, cli, compact, engine, intake
 from eye.changes import Review, load, review, snapshot
 from eye.net import EyeError
 from eye.presentation import article
@@ -193,3 +193,60 @@ def test_interactive_clipboard_slider_changes(tmp_path, monkeypatch):
             assert app.query_one("#slider").display
 
     asyncio.run(run())
+
+
+def test_reading_options_share_snapshots_with_cli(tmp_path, monkeypatch, capsys):
+    """The same source, page range and shortcut must resolve to one snapshot file."""
+    calls = []
+
+    def read(url, pages=None):
+        calls.append((url, pages))
+        return Document("Page", url, "pdf" if pages else "page", ["Text"])
+
+    monkeypatch.setattr(engine, "read", read)
+    for argv, source in (
+        (["https://example.org/a.pdf", "--pages", "2-3"], ("https://example.org/a.pdf", "2-3")),
+        (["gh:owner/repo"], ("gh:owner/repo",)),
+    ):
+        assert cli.main([*argv, "--changes", "--json"]) == 0
+        capsys.readouterr()
+        source = intake.Source(*source)
+        [(same, doc, error)] = intake.gather([source])
+        assert same is source and not error
+        view = intake.context([intake.Item(source, doc)])
+        assert view.baseline_path.exists()
+        assert review(view).preview().stats["change"] == "unchanged"
+    assert calls[0] == calls[1] == ("https://example.org/a.pdf", (2, 3))
+    assert calls[2] == calls[3] == ("https://github.com/owner/repo", None)
+
+
+def test_gather_pairs_errors_with_sources(tmp_path):
+    good, missing = tmp_path / "a.txt", tmp_path / "b.txt"
+    good.write_text("ok")
+    pairs = intake.gather([intake.Source(missing), intake.Source(good)])
+    assert pairs[0][1] is None and "local file" in pairs[0][2]
+    assert pairs[1][1].blocks == ["ok"]
+    assert intake.sources(["r:Python"], shortcuts=True) == ["r:Python"]
+    with pytest.raises(EyeError):
+        intake.sources(["gh:broken"], shortcuts=True)
+    with pytest.raises(EyeError):
+        intake.sources(["gh:owner/repo"], files=False)
+
+
+def test_comparison_is_computed_once_per_focus(monkeypatch):
+    doc = Document("Page", "https://example.org/", "page", [f"New {n}" for n in range(40)])
+    previous = ["Page", *(f"Old {n}" for n in range(40))]
+    view = Review([doc], "", [], None, previous)
+    calls = []
+    original = changes.build_delta
+
+    def build(*args):
+        calls.append(args)
+        return original(*args)
+
+    monkeypatch.setattr(changes, "build_delta", build)
+    reports = [view.preview(n) for n in (60, 200, 90)]
+    assert len(calls) == 1 and not view.warnings
+    assert reports[0].stats["omitted_changes"] > reports[1].stats["omitted_changes"] > 0
+    assert reports == [changes.compare(view.original(), previous, n) for n in (60, 200, 90)]
+    assert view.preview(full=True).stats["omitted_changes"] == 0

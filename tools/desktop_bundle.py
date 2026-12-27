@@ -85,7 +85,7 @@ if __name__ == "__main__":
         f"Eye Desktop {version} for Windows x64\n\n"
         "Extract this folder before opening Eye-Desktop.exe. Keep the _internal folder beside it.\n"
         "Drop up to five local files or web links into the window. First use of token counting "
-        "downloads a vocabulary. No AI service is contacted by the desktop.\n\n"
+        "downloads a vocabulary. A model receives a request only after you review and send it.\n\n"
         f"Qt / PySide6 / Shiboken {qt}. Dynamically linked libraries may be replaced "
         "with compatible versions. See NOTICES.txt for third-party licenses.\n"
         f"Qt sources: https://download.qt.io/official_releases/qt/{qt.rsplit('.', 1)[0]}/{qt}/\n"
