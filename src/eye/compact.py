@@ -10,6 +10,7 @@ from urllib.parse import unquote
 import tiktoken
 
 from . import _native
+from .code import definition
 from .forms import MINOR, related
 from .net import EyeError
 from .read import Document
@@ -122,6 +123,9 @@ def ranked(blocks, focus):
             score += 10
         if hit and piece.startswith("~~~"):
             score += 3
+            # The place that defines a name explains more than the places that use it.
+            if any(definition(row.lstrip("+- ")).casefold() in target for row in piece.split("\n")):
+                score += 8
         scores.append((score, i, piece))
     return sorted(scores, key=lambda x: (-x[0], x[1]))
 
@@ -129,8 +133,8 @@ def ranked(blocks, focus):
 def window(piece, target, remaining):
     """Fit a long match without dropping PDF references or breaking code fences."""
     prefix = suffix = ""
-    if piece.startswith("~~~\n") and piece.endswith("\n~~~"):
-        prefix, piece, suffix = "~~~\n", piece[4:-4], "\n~~~"
+    if (marker := re.match(r"~~~[^\n]*\n", piece)) and piece.endswith("\n~~~"):
+        prefix, piece, suffix = marker[0], piece[marker.end() : -4], "\n~~~"
     elif marker := re.match(r"\[p\.\d+\] ", piece):
         prefix = marker[0]
         piece = piece[len(prefix) :]

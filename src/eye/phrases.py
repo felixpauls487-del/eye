@@ -72,6 +72,11 @@ RULES = tuple(
             "No readable text. The page may need JavaScript",
             "На странице нет текста. Возможно, ей нужен JavaScript",
         ),
+        (
+            r"Almost no text found\. The page may need JavaScript\. Try --render",
+            "Almost no text found. Try running page scripts in Reading options",
+            "Текста почти нет. Попробуйте запуск скриптов в параметрах чтения",
+        ),
         (r"Input exceeds 4 MiB", "The file exceeds 4 MiB", "Файл больше 4 МиБ"),
         (
             r"Expected UTF-8 text, HTML, a feed or a text PDF",
@@ -114,6 +119,19 @@ RULES = tuple(
             "Нужен адрес yt:ID, где ID из 11 символов",
         ),
         (r"Use r:subreddit", "", "Нужен адрес вида r:Python"),
+        (
+            r"Use pypi:httpx, npm:zod or crate:serde",
+            "",
+            "Нужен адрес вида pypi:httpx, npm:zod или crate:serde",
+        ),
+        (r"Package not found: (.+)", "", r"Пакет не найден: \1"),
+        (r"This file has (\d+) lines", "", r"Строк в файле: \1"),
+        (r"This file is empty", "", "Файл пуст"),
+        (
+            r"Changes are not available\. Showing the description only\.",
+            "",
+            "Изменения недоступны. Показано только описание.",
+        ),
         (r"Use gh:owner/repository", "", "Нужен адрес вида gh:владелец/репозиторий"),
         (r"Enter a search query", "", "Введите запрос"),
         # Search and social pages
@@ -322,6 +340,10 @@ TERMINAL = tuple(
         (
             r"No PDF text found\. Scanned pages need OCR first",
             "В PDF нет текста. Для скана запустите eye с --ocr rus",
+        ),
+        (
+            r"Almost no text found\. The page may need JavaScript\. Try --render",
+            "Текста почти нет. Возможно, нужен JavaScript: запустите eye с --render",
         ),
         (
             r"OCR reads up to 10 pages\. Choose a range with --pages",

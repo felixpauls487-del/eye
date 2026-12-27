@@ -7,6 +7,7 @@ from importlib.resources import files
 import pytest
 
 from eye.phrases import explain, explain_terminal
+from eye.read import THIN
 
 # Messages for programs, developers or commands that the desktop never runs.
 SKIP = {"--pages needs a PDF URL, --file or stdin", "For a local document use eye --file PATH"}
@@ -67,6 +68,21 @@ def test_terminal_translation(message):
 )
 def test_terminal_hints(message, expected):
     assert explain_terminal(message) == expected
+
+
+def test_page_without_content():
+    note = f"source 1: {THIN}"
+    assert explain_terminal(note).startswith("источник 1: Текста почти нет.")
+    assert "--render" in explain_terminal(note)
+    for ru in (True, False):
+        assert "--" not in explain(THIN, ru) and explain(THIN, ru) != THIN
+
+
+def test_source_messages():
+    assert explain("Package not found: zod", True) == "Пакет не найден: zod"
+    assert explain("This file has 12 lines", True) == "Строк в файле: 12"
+    note = "source 1: Changes are not available. Showing the description only."
+    assert explain_terminal(note) == ("источник 1: Изменения недоступны. Показано только описание.")
 
 
 def test_dynamic_parts_and_joined_notes():

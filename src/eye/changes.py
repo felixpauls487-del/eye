@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 from collections import Counter
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
@@ -18,7 +19,8 @@ from .read import Document
 
 
 def snapshot(doc):
-    return [doc.title, *doc.blocks]
+    # Line numbers in a code marker move with every edit above them.
+    return [doc.title, *(re.sub(r"\A~~~ [^\n]*", "~~~", block) for block in doc.blocks)]
 
 
 def difference(now, then):

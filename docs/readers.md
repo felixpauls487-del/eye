@@ -20,6 +20,23 @@
 
 Queries are sent to the named providers. Use a specific source to limit where they go. Public services can be slow, rate-limited or unavailable. Aggregator links may lead to a consent page. A failed `--open` retains its search snippet and adds a warning.
 
+## Code on GitHub
+
+Paste a normal github.com link. No API key is needed.
+
+| Link | What eye returns |
+| --- | --- |
+| File, `/blob/` | The file, split at functions and classes. Each code block starts with its line numbers and the names around it, such as `~~~ L340-389 BaseClient` |
+| Lines, `#L10-L40` | Only these lines |
+| Folder, `/tree/` | Names of files and folders. Add `--links` for their addresses. GitHub lists up to 1,000 entries |
+| Pull request | Changed files, the description and comments, then the changes. Add `/files` to the link to skip the conversation |
+
+```sh
+eye https://github.com/encode/httpx/blob/master/httpx/_client.py --focus build_request
+```
+
+A focus prefers the place that defines a name over the places that use it. Definitions are found by simple rules for common languages, not by a full parser. Very large pull requests come without their changes, and eye says so. Repository links such as `gh:owner/repo` still show the README.
+
 ## YouTube and Reddit
 
 ```sh

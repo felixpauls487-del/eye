@@ -31,6 +31,32 @@ class Document:
     notice: str = ""
 
 
+RENDER = " Try --render"
+THIN = "Almost no text found. The page may need JavaScript." + RENDER
+# Texts that sites show instead of the page. Only checked when there is little else.
+FAILED = re.compile(
+    r"(?:enable|requires?|need|without|включите) javascript|"
+    r"javascript (?:is|must be) (?:not |currently )?(?:disabled|enabled|required|available|off)|"
+    r"(?:could ?n[o'’]t|could not|unable to|failed to) load|verify (?:that )?you are (?:a )?human|"
+    r"checking your browser",
+    re.I,
+)
+
+
+def asks_for_scripts(html):
+    """Look inside <noscript>. Splitting stays fast on a page with many unclosed tags."""
+    parts = html.casefold().split("<noscript")[1:]
+    return any("javascript" in part.split("</noscript", 1)[0] for part in parts)
+
+
+def thin(html, doc):
+    """Tell a menu, an app shell or an error text from a page that is simply short."""
+    size = sum(map(len, doc.blocks))
+    if doc.source != "page" or size >= 600:
+        return False
+    return size < len(html) * 0.01 or any(map(FAILED.search, doc.blocks)) or asks_for_scripts(html)
+
+
 def article_links(main, base):
     """Keep readable, distinct HTTP(S) destinations in article order."""
     seen = {base.split("#")[0]}
@@ -92,6 +118,12 @@ def html_page(response):
     soup = BeautifulSoup(response.text, "html.parser")
     title = soup.title or soup.find("h1")
     name = clean(title.get_text(" ", strip=True)) if title else urlsplit(response.url).hostname
+    for nav in soup.select("nav"):
+        # A hidden heading that only names the menu, such as "Repository navigation".
+        heading = nav.find_previous_sibling()
+        if heading and re.fullmatch("h[1-6]", heading.name):
+            if clean(heading.get_text()).casefold().endswith(("navigation", "navigation menu")):
+                heading.decompose()
     for tag in soup.select(
         "script,style,noscript,svg,iframe,nav,aside,footer,form,button,"
         "template,[hidden],[aria-hidden=true],.sidebar,.headerlink,[role=navigation],"
@@ -201,7 +233,11 @@ def read(url, pages=None):
         doc = social_page(url)
         if doc is not None:
             return doc
-    return parse(get(url, allow_pdf=True), pages)
+    response = get(url, allow_pdf=True)
+    doc = parse(response, pages)
+    if isinstance(response.text, str) and thin(response.text, doc):
+        doc.notice = THIN
+    return doc
 
 
 def read_input(stream, name="stdin", pages=None):

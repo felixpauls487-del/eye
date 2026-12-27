@@ -1,5 +1,6 @@
 import io
 import json
+import time
 
 import pytest
 from pypdf import PdfWriter
@@ -9,7 +10,7 @@ from eye import engine, search
 from eye.compact import render
 from eye.net import EyeError, Response
 from eye.pdf import page_range
-from eye.read import Document, parse, read_file, read_input
+from eye.read import THIN, Document, parse, read_file, read_input, thin
 
 
 def make_pdf(*texts):
@@ -132,6 +133,55 @@ def test_list_links_and_focus():
     report = render([doc], "version 2", 40)
     assert report.stats["before"] > 40 >= report.stats["after"]
     assert "For version 2 only." in report.text
+
+
+SCRIPT = "<script>" + "let state = 1;" * 2000 + "</script>"
+
+
+@pytest.mark.parametrize(
+    ("body", "warned"),
+    [
+        # An app shell: a menu or a name, the rest is scripts.
+        ("<h1>app.py</h1><p>History</p>" + SCRIPT, True),
+        ("<p>A required part of this site couldn’t load. Try a different browser.</p>", True),
+        ("<p>Please enable JavaScript to continue.</p>", True),
+        ("<p>Включите JavaScript, чтобы продолжить.</p>", True),
+        ("<noscript>You need JavaScript to run this app.</noscript><p>Board</p>", True),
+        # Pages that are simply short, or long pages that mention the same words.
+        ("<p>This domain is for use in documentation examples.</p>", False),
+        ("<h1>Notes</h1><p>JavaScript is a language.</p>", False),
+        ("<noscript><img src='/count.gif'></noscript><p>Hello</p>", False),
+        ("<p>Please enable JavaScript. " + "This guide explains how. " * 40 + "</p>", False),
+    ],
+)
+def test_page_without_content_gets_a_warning(monkeypatch, body, warned):
+    html = f"<!doctype html><title>Site</title><body>{body}</body>"
+    monkeypatch.setattr("eye.read.get", lambda url, **options: Response(url, html, "text/html"))
+    view = engine.lookup(["https://example.org/"])
+    assert view.warnings == ([f"source 1: {THIN}"] if warned else [])
+    assert view.docs[0].blocks[0]
+
+
+@pytest.mark.parametrize("part", ["<noscript>", "<noscript", "</noscript>", "enable ", "could n"])
+def test_hostile_page_takes_linear_time(part):
+    doc = Document("Site", "https://example.org/", "page", [(part * 600)[:590]])
+    start = time.perf_counter()
+    thin("x" * 100 + part * 200000, doc)
+    assert time.perf_counter() - start < 1
+
+
+def test_rendered_and_local_pages_get_no_advice_to_render():
+    html = "<!doctype html><title>App</title><body><p>Board</p>" + SCRIPT
+    assert not parse(Response("https://example.org/", html, "text/html")).notice
+
+
+def test_menu_heading_is_removed():
+    html = (
+        "<main><h2>Repository navigation</h2><nav><a href='/a'>Code</a></nav>"
+        "<h1>Guide</h1><nav>Contents</nav><h2>Site navigation</h2><p>How menus work.</p></main>"
+    )
+    blocks = parse(Response("https://example.org/", html, "text/html")).blocks
+    assert blocks == ["Guide", "Site navigation", "How menus work."]
 
 
 @pytest.mark.parametrize("length", [999, 1000, 1001, 5000])
