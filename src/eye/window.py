@@ -1,22 +1,20 @@
 """Eye Desktop. The window holds state and actions, the pages only show them.
 
-Network and selection run in worker threads. Requests to a model leave only after review.
+This module has the layout, background work, navigation and reading. Sources, the desk, AI requests
+and the command palette are in the desktop_* modules. Network and selection run in worker threads.
 """
 
 import json
 import os
-import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from importlib.util import find_spec
-from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
-    QFileDialog,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
@@ -29,24 +27,24 @@ from PySide6.QtWidgets import (
 from . import agents, engine, intake
 from .changes import Review, review, state_path
 from .desk import Desk
+from .desktop_ai import AiActions
+from .desktop_commands import Commands
+from .desktop_desk import DeskActions
 from .desktop_pages import (
     AiPage,
     Combo,
     DeskPage,
-    KeySheet,
-    OptionsSheet,
-    Palette,
     ReadPage,
     SearchPage,
     SettingsPage,
 )
+from .desktop_sources import Sources
 from .desktop_theme import DARK, LIGHT, icon, mark, stylesheet
 from .desktop_widgets import BusyLine, Overlay, Toast, column, frame, label, restyle, row
-from .menu import COMMANDS, SOURCES, language
+from .menu import SOURCES, language
 from .net import EyeError
 from .phrases import explain
 from .search import PROVIDERS
-from .shell import Screen
 
 SECTIONS = (
     ("search", "Search", "Поиск", "search"),
@@ -67,7 +65,6 @@ PROVIDER_NAMES = {
     "brave": ("Brave Search", "Brave Search"),
 }
 HISTORY = 10
-SAVES = "Markdown (*.md);;Text (*.txt);;JSON (*.json)"
 
 
 @dataclass
@@ -92,18 +89,11 @@ def source_values(mime):
     raise EyeError("Drop files or web links")
 
 
-def looks_local(text):
-    """Tell a pasted path from a query and from a terminal command such as /desk."""
-    if text.startswith("/"):
-        return "/" in text[1:] or Path(text).is_file()
-    return bool(intake.PATH.match(text))
-
-
 def installed(*modules):
     return all(find_spec(name) is not None for name in modules)
 
 
-class Window(QWidget):
+class Window(Sources, DeskActions, AiActions, Commands, QWidget):
     def __init__(self, lang=None):
         super().__init__()
         saved = self.saved()
@@ -708,228 +698,6 @@ class Window(QWidget):
         elif self.trouble:
             self.dismiss_trouble()
 
-    # Search and sources
-
-    def set_source(self, name):
-        self.source = name
-        self.provider.setCurrentIndex(PROVIDERS.index(name))
-        self.sync()
-
-    def submit(self):
-        text = self.query.text().strip()
-        if not text or self.busy:
-            return
-        try:
-            if text.startswith("/") and not looks_local(text):
-                self.query.clear()
-                return self.open_palette(text)
-            if looks_local(text):
-                return self.add(
-                    [
-                        str(Path(value).expanduser()) if value.startswith("~") else value
-                        for value in intake.split_drop(text)
-                    ]
-                )
-            if "://" in text or text.startswith(engine.PREFIXES):
-                return self.load(self.inputs(text.split(), files=False))
-        except EyeError as exc:
-            return self.fail(str(exc))
-        self.search(text)
-
-    def search(self, text):
-        provider, limit = self.source, self.limit
-        self.trouble = []
-
-        def done(result):
-            docs, notes = result
-            self.push()
-            self.hits = engine.View(docs, text, notes)
-            self.hits_kind, self.hits_title = "search", text
-            self.trouble = notes
-            self.pages["search"].show_hits()
-            self.go("search")
-
-        self.start("open", lambda: engine.search(text, provider, limit), done, self.fail)
-
-    def show_links(self):
-        if not self.view or self.busy:
-            return
-        try:
-            links = self.view.links(500)
-        except EyeError as exc:
-            return self.fail(str(exc))
-        title = ", ".join(doc.title for doc in self.view.docs)
-        self.push()
-        self.hits, self.hits_kind, self.hits_title = links, "links", title
-        self.pages["search"].show_hits()
-        self.go("search")
-
-    def open_hits(self, add=False):
-        docs = self.pages["search"].list.chosen()
-        if not docs or self.busy:
-            return
-        found = self.hits_kind == "search"
-        self.load(
-            [intake.Source(doc.url) for doc in docs],
-            keep=add,
-            snippets={doc.url: doc for doc in docs} if found else {},
-            focus=self.hits.focus if found and not (add and self.items) else None,
-        )
-
-    @staticmethod
-    def inputs(values, files=True):
-        return [intake.Source(x) for x in intake.sources(values, files=files, shortcuts=True)]
-
-    def choose(self):
-        if self.busy:
-            return
-        paths, _ = QFileDialog.getOpenFileNames(
-            self,
-            self.t("Open files", "Открыть файлы"),
-            "",
-            "PDF, HTML, TXT, MD (*.pdf *.txt *.md *.html *.htm *.xml *.csv *.rss *.atom)",
-        )
-        if paths:
-            self.add(paths)
-
-    def add(self, values, files=True):
-        try:
-            self.load(self.inputs(values, files=files))
-        except EyeError as exc:
-            self.fail(str(exc))
-
-    def refresh(self):
-        if self.items and not self.example and not self.busy:
-            self.load([item.source for item in self.items], refresh=True)
-
-    def reread(self, old, new):
-        """Replace one source, or add it when the first attempt never opened."""
-        self.load([new], swap=old if old in [item.source for item in self.items] else None)
-
-    def load(self, sources, *, keep=True, refresh=False, swap=None, snippets=None, focus=None):
-        if self.busy:
-            return
-        base = [] if self.example or refresh or not keep else list(self.items)
-        old = list(self.items) if refresh else []
-        have = [item.source for item in base]
-        more = [s for s in dict.fromkeys(sources) if s not in have]
-        if not more:
-            self.go("read")
-            return self.select(have.index(sources[0]))
-        if len(base) + len(more) - bool(swap) > intake.MAX_SOURCES:
-            return self.fail(
-                self.t(
-                    "Five sources are open. Close one to add another",
-                    "Открыто пять источников. Закройте один, чтобы добавить новый",
-                )
-            )
-        reviewing = isinstance(self.view, Review)
-        limit = self.limit
-        self.trouble = []
-        self.retry = None
-
-        def done(result):
-            fresh, failed = {}, []
-            for source, doc, error in result:
-                if doc is not None:
-                    fresh[source] = intake.Item(source, doc)
-                elif snippets and source.origin in snippets:
-                    hit = snippets[source.origin]
-                    note = f"{error} (kept search snippet)"
-                    fresh[source] = intake.Item(source, replace(hit, notice=note))
-                else:
-                    failed.append((source, error))
-            self.report_failures(failed)
-            if refresh:
-                self.items = [fresh.get(item.source) or replace(item, stale=True) for item in old]
-                # A refreshed source keeps its tab. Comparison continues with the new text.
-                return self.reveal(self.selected, compare=reviewing)
-            if not fresh:
-                return
-            self.push()
-            new = list(fresh.values())
-            if swap:
-                self.items = [new[0] if item.source == swap else item for item in base]
-                index = self.items.index(new[0])
-            else:
-                self.items = base + new
-                index = len(base) if len(new) == 1 else -1
-            self.leave_example()
-            if focus is not None:
-                self.set_focus(focus)
-            self.query.clear()
-            self.reveal(index)
-            self.go("read")
-
-        self.start("open", lambda: intake.gather(more, limit), done, self.fail)
-
-    def report_failures(self, failed):
-        names = {
-            source: source.origin.name if source.local else source.origin for source, _ in failed
-        }
-        self.trouble = [f"{names[source]}: {error}" for source, error in failed]
-        self.retry = None
-        for source, error in failed:
-            if "--pages" in error or "OCR" in error or "--ocr" in error or "No readable" in error:
-                self.retry = source
-
-    def fix_source(self):
-        if self.retry:
-            source = self.retry
-            name = source.origin.name if source.local else source.origin
-            self.overlay_options(source, name)
-
-    def open_options(self):
-        if self.selected is not None and self.items and not self.example and not self.busy:
-            item = self.items[self.selected]
-            self.overlay_options(item.source, item.doc.title)
-
-    def overlay_options(self, source, title):
-        sheet = OptionsSheet(self, source, title)
-        self.overlay.show_sheet(sheet, sheet.pages)
-
-    def demo(self):
-        if self.busy:
-            return
-        doc = engine.demo().docs[0]
-        self.push()
-        if not self.example:
-            self.resume = "auto" if self.auto else "full" if self.full else self.value.value()
-        self.example = True
-        self.trouble = []
-        self.items = [intake.Item(intake.Source(doc.url), doc)]
-        self.set_focus("")
-        self.set_budget(128)
-        self.reveal(0)
-        self.go("read")
-
-    def leave_example(self):
-        """The sample is short. Its budget must not apply to the next real source."""
-        if self.example and self.value.value() == 128:
-            self.set_budget(self.resume)
-        self.example = False
-
-    def close_source(self, index):
-        if self.busy:
-            return
-        self.push()
-        self.items = [item for i, item in enumerate(self.items) if i != index]
-        self.trouble = []
-        if not self.items:
-            self.leave_example()
-        selected = self.selected
-        if selected is not None:
-            selected = None if selected == index else selected - (selected > index)
-        self.reveal(selected)
-
-    def close_all(self):
-        if self.items and not self.busy:
-            self.push()
-            self.items = []
-            self.leave_example()
-            self.trouble = []
-            self.reveal(None)
-
     # Reading
 
     def reveal(self, index, compare=False):
@@ -1134,395 +902,6 @@ class Window(QWidget):
             info = self.num(after) + unit
         self.meta.setText(info)
         self.sync()
-
-    # Delivery
-
-    def screen_now(self):
-        return Screen(self.view, self.report) if self.view and self.report else None
-
-    def material(self):
-        """The text that copy, pin and save apply to on the current page."""
-        if self.page == "search":
-            return self.pages["search"].text() if self.hits else ""
-        if self.page == "desk":
-            return self.desk_text()
-        if self.page == "ai":
-            entries = self.transcript()
-            return entries[-1][1] if entries else ""
-        return self.report.text if self.report else ""
-
-    def copy(self):
-        self.copy_text(self.material())
-
-    def copy_text(self, text):
-        if text:
-            QApplication.clipboard().setText(text)
-            self.toast.say(self.t("Copied for AI", "Скопировано для ИИ"))
-
-    def pin(self):
-        if self.page not in ("desk", "settings"):
-            self.pin_text(self.material().strip())
-
-    def pin_text(self, text):
-        if not text:
-            return False
-        try:
-            self.desk.add(text)
-        except EyeError as exc:
-            self.toast.say(explain(str(exc), self.ru))
-            return False
-        self.brief = ""
-        self.pin_shown = None
-        self.pages["desk"].rebuild()
-        self.sync()
-        action = None if self.page == "desk" else lambda: self.go("desk")
-        self.toast.say(
-            self.t("Added to desk", "Добавлено на стол"), self.t("Show", "Показать"), action
-        )
-        return True
-
-    def save(self):
-        text = self.material()
-        if text:
-            title = ""
-            if self.page == "read":
-                title = self.report.docs[0].title
-            elif self.page == "search":
-                title = self.hits_title
-            self.save_text(text, title)
-
-    def save_text(self, text, title=""):
-        name = re.sub(r"[^\w\s-]", "", title)[:60].strip() or "eye"
-        path, _ = QFileDialog.getSaveFileName(
-            self, self.t("Save", "Сохранить"), name + ".md", SAVES
-        )
-        if path:
-            self.write(Path(path), text)
-
-    def write(self, path, text):
-        mode = "w"
-        if path.suffix.lower() not in (".md", ".txt", ".json"):
-            # The file dialog confirmed a different name. Never replace this one.
-            path, mode = path.with_name(path.name + ".md"), "x"
-        if path.suffix.lower() == ".json":
-            data = {"text": text}
-            if self.page == "read" and self.report and text == self.report.text:
-                # The same fields as eye --json.
-                data["sources"] = [
-                    {"id": i, "title": d.title, "url": d.url, "source": d.source}
-                    for i, d in enumerate(self.report.docs, 1)
-                ]
-                data["stats"] = self.report.stats
-                data["warnings"] = self.view.warnings_for(self.report)
-            text = json.dumps(data, ensure_ascii=False)
-        try:
-            with path.open(mode, encoding="utf-8", newline="\n") as file:
-                file.write(text)
-        except OSError as exc:
-            return self.fail(
-                self.t("Could not save the file", "Не удалось сохранить файл")
-                + f" ({type(exc).__name__})"
-            )
-        self.toast.say(self.t("Saved: ", "Сохранено: ") + path.name)
-
-    # Desk
-
-    def desk_text(self):
-        if self.brief:
-            return self.brief
-        if self.pin_shown is not None:
-            return self.desk.pins[self.pin_shown]
-        return self.desk.text
-
-    def add_note(self):
-        field = self.pages["desk"].note
-        if self.pin_text(field.toPlainText().strip()):
-            field.clear()
-
-    def show_pin(self, index):
-        self.pin_shown = None if self.pin_shown == index and not self.brief else index
-        self.brief = ""
-        self.pages["desk"].rebuild()
-
-    def drop_pin(self, index):
-        text = self.desk.pins.pop(index)
-        self.after_desk()
-
-        def restore():
-            self.desk.pins.insert(index, text)
-            self.after_desk()
-
-        self.toast.say(self.t("Removed", "Убрано"), self.t("Undo", "Вернуть"), restore)
-
-    def undo_pin(self):
-        if self.desk.pins:
-            self.drop_pin(len(self.desk.pins) - 1)
-
-    def after_desk(self):
-        self.pin_shown = None
-        self.brief = ""
-        self.pages["desk"].rebuild()
-        self.sync()
-
-    def handoff(self):
-        page = self.pages["desk"]
-        task = page.task.toPlainText().strip()
-        if not task:
-            page.task.setFocus()
-            return self.toast.say(self.t("Describe the task", "Опишите задачу"))
-        screen = self.screen_now()
-        if not self.desk.context(screen):
-            return self.toast.say(
-                self.t("Open or pin something first", "Сначала откройте или закрепите материал")
-            )
-        self.brief = self.desk.handoff(task, screen, self.ru).docs[0].blocks[0]
-        page.show_text()
-
-    # Agents
-
-    def transcript(self):
-        return self.log.get(self.desk.agent, [])
-
-    def choose_agent(self, name):
-        self.desk.agent = self.profiles[name]
-        self.pages["ai"].fill_profiles()
-        self.pages["ai"].rebuild()
-
-    def set_model(self, text):
-        text = text.strip()
-        if text != self.desk.agent.model:
-            self.desk.agent = replace(self.desk.agent, model=text)
-            self.profiles[self.desk.agent.name] = self.desk.agent
-            self.pages["ai"].rebuild()
-
-    def open_key(self):
-        if self.desk.agent.key_env:
-            sheet = KeySheet(self)
-            self.overlay.show_sheet(sheet, sheet.input)
-
-    def set_key(self, value):
-        try:
-            self.desk.agent.set_key(value)
-        except EyeError as exc:
-            return explain(str(exc), self.ru)
-        self.overlay.dismiss()
-        self.toast.say(self.t("Key set for this session", "Ключ задан до выхода"))
-        self.sync()
-        return ""
-
-    def clear_key(self):
-        self.desk.agent.clear_key()
-        self.overlay.dismiss()
-        self.toast.say(self.t("Session key forgotten", "Ключ удалён из памяти"))
-        self.sync()
-
-    def reset_dialogue(self):
-        self.desk.past.pop(self.desk.agent, None)
-        self.log.pop(self.desk.agent, None)
-        self.pages["ai"].rebuild()
-
-    def set_kind(self, kind):
-        self.kind = kind
-        self.sync()
-        self.pages["ai"].text.setFocus()
-
-    def prepare_text(self):
-        text = self.pages["ai"].text.toPlainText().strip()
-        if text:
-            self.prepare("/ask" if self.kind == "ask" else "/chat", text)
-
-    def prepare(self, cmd, text=""):
-        """Build the request for review. Nothing leaves the computer here."""
-        if self.waiting or self.pending:
-            return
-        self.go("ai")
-        self.set_model(self.pages["ai"].model.text())
-        agent = self.desk.agent
-        if not agent.model:
-            self.pages["ai"].model.setFocus()
-            return self.toast.say(self.t("Enter a model ID", "Укажите ID модели"))
-        if agent.key_status in ("missing", "invalid"):
-            return self.open_key()
-        try:
-            self.pending = self.desk.prepare(cmd, text, self.screen_now(), self.ru)
-        except EyeError:
-            return self.toast.say(
-                self.t("Open or pin something first", "Сначала откройте или закрепите материал")
-            )
-        self.pending_kind = "chat" if cmd == "/chat" else "ask"
-        self.draft = text
-        self.pages["ai"].show_request(self.pending)
-        self.sync()
-        # Enter opened this review. A second Enter must not send it.
-        self.pages["ai"].request.setFocus()
-
-    def cancel_request(self):
-        self.pending = None
-        self.sync()
-        self.pages["ai"].text.setFocus()
-
-    def send(self):
-        if not self.pending or self.waiting or self.page != "ai":
-            return
-        request, kind = self.pending, self.pending_kind
-        self.pending = None
-        self.waiting, self.waiting_kind = request, kind
-        self.trouble = []
-        page = self.pages["ai"]
-        page.text.clear()
-
-        def done(reply):
-            self.waiting = None
-            self.desk.answer(request, reply, kind == "chat")
-            entries = [*self.log.get(request.agent, []), (request.question, reply, kind)]
-            self.log[request.agent] = [
-                (question, text, mode, i) for i, (question, text, mode, *_) in enumerate(entries)
-            ]
-            page.rebuild()
-            if self.page != "ai":
-                self.toast.say(
-                    self.t("The reply is ready", "Ответ готов"),
-                    self.t("Show", "Показать"),
-                    lambda: self.go("ai"),
-                )
-
-        def failed(message):
-            self.waiting = None
-            self.restore_draft()
-            page.rebuild()
-            self.fail(message)
-
-        self.start("send", lambda: agents.send(request), done, failed)
-        page.rebuild()
-
-    def restore_draft(self):
-        text = self.pages["ai"].text
-        if self.draft and not text.toPlainText().strip():
-            text.setPlainText(self.draft)
-
-    def stop_waiting(self):
-        if self.drop("send"):
-            self.waiting = None
-            self.restore_draft()
-            self.pages["ai"].rebuild()
-            self.toast.say(
-                self.t(
-                    "Stopped waiting. The API may still respond.",
-                    "Ожидание прервано. Запрос мог дойти до API.",
-                )
-            )
-
-    def reply(self, index):
-        return self.transcript()[index][1]
-
-    def copy_reply(self, index):
-        self.copy_text(self.reply(index))
-
-    def pin_reply(self, index):
-        self.pin_text(self.reply(index))
-
-    def save_reply(self, index):
-        self.save_text(self.reply(index), self.transcript()[index][0])
-
-    # Commands
-
-    def open_palette(self, query=""):
-        if isinstance(self.overlay.sheet, Palette):
-            return
-        sheet = Palette(self, query)
-        self.overlay.show_sheet(sheet, sheet.input)
-
-    def commands(self):
-        """Pair the terminal's commands with their desktop actions."""
-        t = self.t
-        have = self.report is not None
-        single = bool(self.view and len(self.view.docs) == 1)
-        web = bool(self.view and any(doc.links for doc in self.view.docs))
-        reviewing = isinstance(self.view, Review)
-        text = bool(self.material())
-        dialog = bool(self.transcript())
-        key = bool(self.desk.agent.key_env)
-        actions = {
-            "/ask": (lambda: (self.set_kind("ask"), self.ask()), True),
-            "/chat": (lambda: (self.set_kind("chat"), self.ask()), True),
-            "/model": (lambda: (self.go("ai"), self.pages["ai"].model.setFocus()), True),
-            "/key": (self.open_key, key),
-            "/key clear": (self.clear_key, self.desk.agent.key_status == "session"),
-            "/pin": (self.pin, text and self.page not in ("desk", "settings")),
-            "/note": (lambda: (self.go("desk"), self.pages["desk"].note.setFocus()), True),
-            "/handoff": (lambda: (self.go("desk"), self.pages["desk"].task.setFocus()), True),
-            "/desk": (lambda: self.go("desk"), True),
-            "/undo": (self.undo_pin, bool(self.desk.pins)),
-            "/brief": (lambda: self.prepare("/brief"), have or bool(self.desk.pins)),
-            "/compare": (lambda: self.prepare("/compare"), have or bool(self.desk.pins)),
-            "/tasks": (lambda: self.prepare("/tasks"), have or bool(self.desk.pins)),
-            "/reset": (self.reset_dialogue, dialog),
-            "/demo": (self.demo, True),
-            "/budget": (self.focus_budget, bool(self.items)),
-            "/changes": (self.toggle_changes, single and not reviewing),
-            "/accept": (self.save_snapshot, self.pages["read"].accept.isEnabled() and reviewing),
-            "/context": (self.show_context, reviewing),
-            "/file": (self.choose, True),
-            "/find": (self.find, bool(self.items)),
-            "/focus": (lambda: (self.go("read"), self.focus_field.setFocus()), bool(self.items)),
-            "/full": (lambda: self.set_budget(2000 if self.full else "full"), bool(self.items)),
-            "/links": (self.show_links, web),
-            "/copy": (self.copy, text),
-            "/save": (self.save, text),
-            "/back": (self.back, bool(self.past)),
-            "/forward": (self.forward, bool(self.future)),
-            "/home": (self.home, True),
-            "/lang": (self.switch_language, True),
-            "/quit": (self.close, True),
-        }
-        rows = [
-            (item[1 + int(self.ru)], item[0].strip(), *actions[item[0].strip()])
-            for item in COMMANDS
-            if item[0].strip() in actions
-        ]
-        rows += [
-            (t("Reload sources", "Обновить источники"), "F5", self.refresh, bool(self.items)),
-            (
-                t("Reading options", "Параметры чтения"),
-                "",
-                self.open_options,
-                self.selected is not None and not self.example,
-            ),
-            (t("Close all sources", "Закрыть все источники"), "", self.close_all, bool(self.items)),
-            (t("Settings", "Настройки"), "", lambda: self.go("settings"), True),
-        ]
-        rows += [
-            (
-                t("Theme: ", "Тема: ") + t(en, ru),
-                "",
-                lambda name=name: self.set_theme(name),
-                self.theme != name,
-            )
-            for name, en, ru in (
-                ("system", "system", "как в системе"),
-                ("dark", "dark", "тёмная"),
-                ("light", "light", "светлая"),
-            )
-        ]
-        rows += [
-            (
-                t("Search in: ", "Искать в: ") + SOURCES[name][int(self.ru)],
-                "/source " + name,
-                lambda name=name: (self.set_source(name), self.focus_query()),
-                self.source != name,
-            )
-            for name in PROVIDERS
-        ]
-        rows += [
-            (
-                t("Profile: ", "Профиль: ") + name,
-                "/agent " + name,
-                lambda name=name: (self.choose_agent(name), self.go("ai")),
-                self.desk.agent.name != name,
-            )
-            for name in self.profiles
-        ]
-        return rows
 
     # State shown on screen
 
