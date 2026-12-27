@@ -1,4 +1,4 @@
-"""Desktop wording for errors shared with the terminal. No command-line flags on screen."""
+"""Error wording for the desktop and the Russian terminal. The desktop never shows flags."""
 
 import re
 
@@ -305,6 +305,92 @@ RULES = tuple(
     )
 )
 
+# The full-screen terminal has commands and launch flags where the desktop has buttons.
+# These run first, so RULES translates only what they leave in English.
+TERMINAL = tuple(
+    (re.compile(pattern), ru)
+    for pattern, ru in (
+        # Desktop wording that would point to a missing control or lose a useful hint
+        (
+            r"PDF has (\d+) pages\. Select up to (\d+) with --pages (1-\d+)",
+            r"В PDF страниц: \1. Запустите eye с --pages \3, не больше \2 за раз",
+        ),
+        (
+            r"Too much PDF text\. Choose fewer pages with --pages",
+            "В PDF слишком много текста. Запустите eye с --pages и выберите меньше страниц",
+        ),
+        (
+            r"No PDF text found\. Scanned pages need OCR first",
+            "В PDF нет текста. Для скана запустите eye с --ocr rus",
+        ),
+        (
+            r"OCR reads up to 10 pages\. Choose a range with --pages",
+            "За раз распознаётся до 10 страниц. Укажите диапазон в --pages",
+        ),
+        (
+            r"Set BRAVE_SEARCH_API_KEY or choose --source auto",
+            "Задайте BRAVE_SEARCH_API_KEY или введите /source auto",
+        ),
+        (
+            r"Incomplete comparison\. Use /full or increase the budget\.",
+            "Часть изменений скрыта. Введите /full или увеличьте бюджет.",
+        ),
+        (
+            r"The snapshot has changed\. Review again before saving",
+            "Снимок уже изменился. Введите /changes ещё раз",
+        ),
+        (
+            r"Open one direct URL or local file to compare versions",
+            "Для сравнения откройте одну ссылку или один файл",
+        ),
+        (
+            r"Cannot store baseline\. Check EYE_STATE_DIR",
+            "Нет доступа к папке снимков. Проверьте EYE_STATE_DIR",
+        ),
+        (r"Unknown agent\. Try eye --agents", "Нет такого профиля. Список открывает F6"),
+        (r"Choose a source from (.+)", r"Выберите источник поиска: \1"),
+        (r"Choose a source", "Укажите файлы или ссылки после /batch"),
+        # Errors and notes that the desktop never shows
+        (r"\bsource (\d+): ", r"источник \1: "),
+        (
+            r"For a local document use eye --file PATH",
+            "Чтобы открыть документ, введите /file ПУТЬ",
+        ),
+        (
+            r"Pass up to 5 URLs or shortcuts\. Use --focus for terms",
+            "Введите до 5 ссылок без других слов. Тему задаёт /focus",
+        ),
+        (
+            r"--pages needs a PDF URL, --file or stdin",
+            "Для --pages нужна ссылка на PDF или файл в --file",
+        ),
+        (
+            r"Clipboard unavailable\. Try /save or redirect the output",
+            "Буфер обмена недоступен. Введите /save",
+        ),
+        (r"Run a search before choosing a result", "Сначала найдите что-нибудь"),
+        (r"Choose up to five numbers from 1 to (\d+)", r"Выберите до пяти номеров от 1 до \1"),
+        (
+            r"Use /links to browse this page or /back for results",
+            "Введите /links для ссылок на странице или /back для результатов",
+        ),
+        (r"Nothing to save yet", "Сохранять пока нечего"),
+        (r"Use /save notes\.txt or /save notes\.md", "Введите /save notes.txt или /save notes.md"),
+        (r"File exists\. Choose a new name", "Такой файл уже есть. Выберите другое имя"),
+        (r"Could not save file \((\w+)\)", r"Не удалось сохранить файл (\1)"),
+        (r"Read a page or file first", "Сначала откройте страницу или файл"),
+        (r"Read a page first", "Сначала откройте страницу"),
+        (
+            r"Use /changes before /accept or /context",
+            "Перед /accept и /context введите /changes",
+        ),
+        (r"No previous view", "Назад идти некуда"),
+        (r"No next view", "Вперёд идти некуда"),
+        (r"Use /budget 300 or /budget auto", "Введите /budget 300 или /budget auto"),
+        (r"Unknown command\. Type /help", "Нет такой команды. Введите /help"),
+    )
+)
+
 
 def explain(text, ru):
     for pattern, en, translated in RULES:
@@ -312,3 +398,10 @@ def explain(text, ru):
         if replacement:
             text = pattern.sub(replacement, text)
     return text
+
+
+def explain_terminal(text):
+    """Russian for the full-screen terminal. English there stays exactly as raised."""
+    for pattern, translated in TERMINAL:
+        text = pattern.sub(translated, text)
+    return explain(text, True)
