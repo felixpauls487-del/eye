@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from .compact import Selection, render, words
 from .net import EyeError, Response
+from .packages import SHORTCUTS, package_url
 from .read import Document, parse, read
 from .search import collect, search
 
@@ -62,7 +63,7 @@ def demo(focus=""):
     return View([parse(Response("demo://maps", html, "text/html"))], focus or "offline")
 
 
-PREFIXES = ("gh:", "yt:", "r:")
+PREFIXES = ("gh:", "yt:", "r:", *SHORTCUTS)
 
 
 def expand(value):
@@ -78,7 +79,7 @@ def expand(value):
         if not re.fullmatch(r"gh:[\w.-]+/[\w.-]+", value):
             raise EyeError("Use gh:owner/repository")
         return "https://github.com/" + value[3:]
-    return value
+    return package_url(value) or value
 
 
 def fetch_pages(urls, results=None, pages=None):

@@ -37,6 +37,28 @@ eye https://github.com/encode/httpx/blob/master/httpx/_client.py --focus build_r
 
 A focus prefers the place that defines a name over the places that use it. Definitions are found by simple rules for common languages, not by a full parser. Very large pull requests come without their changes, and eye says so. Repository links such as `gh:owner/repo` still show the README.
 
+## Packages
+
+```sh
+eye pypi:httpx npm:zod crate:serde
+eye npm:@types/node -b 200
+eye https://pypi.org/project/requests/2.19.0/
+```
+
+eye shows the latest version, its date, dependencies, license, links and the required Python, Node or Rust version. PyPI also gives known vulnerabilities, and PyPI and crates.io the README. A link to one version shows that version. Yanked and deprecated packages are marked in the title. The data comes from the public JSON of each registry, no API key is needed. npm shows no README and no date for older versions.
+
+## Stack Overflow
+
+```sh
+eye "python yield keyword" -s stack --open 2
+eye https://stackoverflow.com/questions/231767 --focus generator
+eye https://stackoverflow.com/a/231855
+```
+
+eye reads the question, then the accepted answer and those with the most votes, up to four in total. Each answer names its author, votes and dates. Every passage carries the number and year of its answer, such as `[a/231855 accepted 2024]`, so old advice is easy to spot. A link to one answer puts that answer first. Other Stack Exchange sites and `ru.stackoverflow.com` work the same way.
+
+No API key is needed, but Stack Exchange limits the requests per day for each address. When the limit is reached, eye says so and keeps the search snippet.
+
 ## YouTube and Reddit
 
 ```sh

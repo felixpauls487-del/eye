@@ -40,13 +40,13 @@ def test_selection_cache_matches_cli(monkeypatch):
     budgets = (48, 2000, 8000, 230, 70, 2000, 448, 12000)
     expected = [view.report(n) for n in budgets]
     calls = []
-    original = compact.ranked
+    original = compact.rank
 
     def rank(blocks, focus):
         calls.append(focus)
         return original(blocks, focus)
 
-    monkeypatch.setattr(compact, "ranked", rank)
+    monkeypatch.setattr(compact, "rank", rank)
     assert [view.preview(n) for n in budgets] == expected
     assert len(calls) == 2
     assert view.preview(full=True) == view.report(full=True)
