@@ -1,8 +1,10 @@
 """Focus should find other forms of a word without losing exact matches."""
 
+import time
+
 import pytest
 
-from eye.compact import ranked, render, tokens
+from eye.compact import nearby, ranked, render, tokens
 from eye.forms import keys
 from eye.read import Document
 
@@ -159,3 +161,13 @@ def test_matching_text_still_fills_the_budget():
     rows = [f"Step {i}: install part {i} of the system." for i in range(300)]
     doc = Document("Doc", "https://example.org", "page", rows)
     assert render([doc], "install", 700).stats["after"] > 600
+
+
+def test_context_after_a_match_is_short():
+    # Every line promises something, so none of them ends the search for context.
+    rows = [(1, 0, "Install it:"), *((0, i, f"Item {i}:") for i in range(1, 50000))]
+    start = time.perf_counter()
+    assert len(nearby(rows, [(0, "Install it:")], {0})) == 8
+    every = [(i, piece) for _, i, piece in rows]
+    assert len(nearby(rows, every, set())) == len(rows)
+    assert time.perf_counter() - start < 3

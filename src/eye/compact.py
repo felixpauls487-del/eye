@@ -147,19 +147,19 @@ def heading(piece):
 def nearby(rows, chosen, hits):
     """Passages that explain the chosen matches: the line above, the text or code below."""
     source = {row[1]: row for row in rows}
-    found = []
+    found = {}
     for i, piece in chosen:
         above = source[i - 1][2] if i - 1 in source else ""
         places = [i - 1] if above and (heading(above) or above.endswith(":")) else []
         # A matching heading brings its section. Code needs nothing after it.
         room = 4 if heading(piece) else 0 if piece.startswith("~~~") else 1
         n = i + 1
-        while room and n in source and not heading(source[n][2]):
+        while room and n <= i + 8 and n in source and not heading(source[n][2]):
             places.append(n)
             # "For example:" is of no use without the example.
             room -= not source[n][2].endswith(":")
             n += 1
-        found.extend(n for n in places if n not in hits and n not in found)
+        found.update(dict.fromkeys(n for n in places if n not in hits))
     return [source[n] for n in found]
 
 
