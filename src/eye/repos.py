@@ -4,7 +4,7 @@ import json
 import re
 from urllib.parse import quote, unquote, urlsplit
 
-from .code import SOFT, blocks, definition, fence
+from .code import HARD, SOFT, blocks, definition, fence, passages
 from .net import EyeError, get
 from .read import CONTROLS, Document, clean, parse
 
@@ -63,7 +63,11 @@ def file_page(response, url, fragment):
     else:
         source, found = "code", list(blocks(lines, first, last))
     if not found:
-        raise EyeError("This file is empty")
+        # A link can point at a blank line. Show the definition around it instead.
+        if not any(line.strip() for line in lines):
+            raise EyeError("This file is empty")
+        near = next((p for p in passages(lines) if p[0] < first <= p[1] + 1), (0, HARD // 40, ""))
+        found = [fence(lines[near[0] : near[1] + 1], near[0] + 1, near[2])]
     return Document(name, url, source, found)
 
 

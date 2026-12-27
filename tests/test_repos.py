@@ -250,3 +250,18 @@ def test_other_pages_use_the_html_reader(monkeypatch, path):
     serve(monkeypatch, {})
     assert repos.github_page(repos.urlsplit(REPO + path)) is None
     assert repos.github_page(repos.urlsplit("https://example.org/me/app/blob/main/a.py")) is None
+
+
+def test_link_to_a_blank_line_shows_the_code_around_it(monkeypatch):
+    lines = PYTHON.split("\n")
+    blank = next(
+        n for n, line in enumerate(lines, 1) if not line and "data = first" in lines[n - 2]
+    )
+    doc = engine.lookup([f"{python_file(monkeypatch)}#L{blank}"]).docs[0]
+    assert len(doc.blocks) == 1 and "def send(self, body):" in doc.blocks[0]
+    assert doc.blocks[0].startswith("~~~ L") and "Client" in doc.blocks[0].split("\n")[0]
+
+
+def test_empty_file(monkeypatch):
+    with pytest.raises(EyeError, match="This file is empty"):
+        engine.lookup([python_file(monkeypatch, "\n\n") + "#L1"])
