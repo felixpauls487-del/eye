@@ -173,3 +173,35 @@ jobs:
           name: windows-desktop
           path: dist/eye-desktop-windows-x64.zip
           if-no-files-found: error
+
+  # Attach the verified builds to a draft. A person checks the notes and publishes it.
+  release-draft:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v')
+    needs: [test, macos, windows-bundles, windows-desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          pattern: "{wheel,windows}-*"
+          merge-multiple: true
+      - name: Create a draft release with checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          awk -v head="## $version " 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          cd files
+          for name in eye-desktop-windows-x64.zip eye.exe eye-full.exe NOTICES.txt; do test -s "$name"; done
+          wheels=(eye_web_cli-"$version"-*.whl)
+          test "${#wheels[@]}" = 5
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          cat SHA256SUMS
+          gh release create "v$version" --draft --target "$GITHUB_SHA" --title "eye v$version" --notes-file ../notes.md -- *
