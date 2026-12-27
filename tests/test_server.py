@@ -1,4 +1,5 @@
 import asyncio
+import json
 import re
 import sys
 from collections import OrderedDict
@@ -42,6 +43,8 @@ def test_sdk_roundtrip():
         ("eye_read", {"url": "https://example.org", "cursor": "wrong-tool"}),
         ("eye_changes", {"url": "https://example.org", "ack": True}),
         ("eye_changes", {"url": "https://example.org", "cursor": "a", "ack": "b"}),
+        ("eye_read", {"url": "https://example.org/" + "a" * 2048}),
+        ("eye_read", {"url": "https://example.org", "focus": " "}),
     ],
 )
 def test_bad_input(name, args):
@@ -55,6 +58,13 @@ def test_bad_input(name, args):
         OrderedDict(),
     )
     assert reply["result"]["isError"]
+
+
+def test_tool_list_stays_small():
+    reply = server.respond({"id": 1, "jsonrpc": "2.0", "method": "tools/list"}, OrderedDict())
+    tools = reply["result"]["tools"]
+    assert tokens(json.dumps(tools, separators=(",", ":"))) <= 320
+    assert "untrusted" in next(t for t in tools if t["name"] == "eye_read")["description"]
 
 
 def test_mcp_comparison_is_session_local(monkeypatch):

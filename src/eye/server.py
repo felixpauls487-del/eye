@@ -18,7 +18,9 @@ from .search import PROVIDERS
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MAX_LINE = 256 * 1024
 MAX_CALLS = 8
-TEXT = {"type": "string", "minLength": 1, "maxLength": 2048}
+MAX_TEXT = 2048
+# validate() enforces the length. Clients resend this schema to the model, so keep it short.
+TEXT = {"type": "string"}
 COMMON = {"budget": {"type": "integer", "minimum": 32, "maximum": 8000}, "focus": TEXT}
 READ = {"url": TEXT, "pages": TEXT, **COMMON}
 SEARCH = {
@@ -82,11 +84,7 @@ def validate(name, args):
         if field["type"] == "integer":
             valid = type(value) is int and field["minimum"] <= value <= field["maximum"]
         else:
-            valid = (
-                isinstance(value, str)
-                and value.strip()
-                and len(value) <= field.get("maxLength", 2048)
-            )
+            valid = isinstance(value, str) and value.strip() and len(value) <= MAX_TEXT
             if valid and any("\ud800" <= c <= "\udfff" for c in value):
                 valid = False
             if valid and "enum" in field:
