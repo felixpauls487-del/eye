@@ -182,6 +182,10 @@ In [14 live cases](docs/benchmark.md), default compaction reduced **88,924 token
 
 Queries go to the selected providers. Direct reads contact the supplied hosts and their redirects. Piped input is processed locally unless you explicitly use `--ask`. This flag sends the question and any extracted context directly to the configured endpoint without a confirmation step. The vocabulary download is independent of your content. No telemetry. Only explicit `--changes` reads create persistent snapshots. Public page reads accept ports 80 and 443. The reader limits each response, file or stdin to 4 MiB. Treat remote text as untrusted. Check sources before acting on instructions or code.
 
+### Code signing policy
+
+The Windows executables are not signed yet. We are applying for free code signing by [SignPath.io](https://about.signpath.io) with a certificate from [SignPath Foundation](https://signpath.org). The [code signing policy](docs/code-signing.md) lists what gets signed, who approves it and what eye sends over the network.
+
 ## Help shape the next version
 
 [Report a missing passage or a broken source](https://github.com/felixpauls487-del/eye/issues/new) with a public URL, command and expected result. Stars help us gauge interest. Reproducible reports help us improve the reader.
