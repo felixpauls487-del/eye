@@ -42,7 +42,7 @@ An anchor is a preselected substring such as `brew install` or `TaskGroup`. The 
 
 1. Extract paragraphs, lists, code and tables. Normalize whitespace outside code.
 2. For an ordinary read, target 25% of the extracted token count, with a floor of 256 tokens per document and a ceiling of 1,200 tokens for the batch. Keep small inputs intact. The bundled demo uses a fixed budget of 42.
-3. Deduplicate passages while compacting, prioritize matching terms, their other word forms at a lower weight, exact phrases, early content, and relevant code, then restore source order. A long first passage can be clipped around a match.
-4. Count the final text again. An explicit `--budget` applies to the whole batch. Very small budgets can omit sources or fail if even one citation and excerpt cannot fit.
+3. Deduplicate passages while compacting, prioritize matching terms, their other word forms at a lower weight, exact phrases, early content, and relevant code, then restore source order. A long first passage can be clipped around a match. With a focus, eye stops when the matching passages run out. It adds only their context: the line above, the text or code below, and the section under a matching heading. If nothing matches, it selects as it does without a focus.
+4. Count the final text again. An explicit `--budget` applies to the whole batch. It is a limit, not a target, so an answer can be much shorter. Very small budgets can omit sources or fail if even one citation and excerpt cannot fit.
 
 The percentage measures the change in document tokens. It does not predict total conversation cost, network traffic or the behavior of a different tokenizer. In JSON mode the budget covers the `text` field only. Pass that field to your model.
