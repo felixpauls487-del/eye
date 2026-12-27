@@ -1,38 +1,42 @@
 # How much context does eye save?
 
-We ran 14 live cases on 2026-12-27 UTC with v0.6.1. Two complete runs gave the same counts and anchor checks. There were no manual token budgets, and every case except the list of search results had a focus phrase. The set is small and weighted toward developer documentation. Run it again from a checkout with eye installed.
+We ran 14 live cases twice on 2026-12-27 UTC with v0.7.0. The counts and anchor checks matched across both runs. There were no manual token budgets, and every case except the list of search results had a focus phrase. The set is small and weighted toward developer documentation. Run it again from a checkout with eye installed.
 
 ```sh
 python examples/benchmark.py
 ```
 
-## v0.6.1, 2026-12-27
+## v0.7.0, 2026-12-27
 
 | Page | Full | eye | Saved | Anchor kept |
 | --- | ---: | ---: | ---: | :---: |
 | Short page | 41 | 41 | 0.0% | yes |
-| Python JSON | 5,837 | 1,182 | 79.7% | yes |
+| Python JSON | 5,837 | 714 | 87.8% | yes |
 | Python asyncio | 10,626 | 1,176 | 88.9% | yes |
-| SQLite | 2,908 | 712 | 75.5% | yes |
-| RTK README | 3,638 | 894 | 75.4% | yes |
-| Agent Reach README | 4,477 | 1,108 | 75.3% | yes |
+| SQLite | 2,922 | 717 | 75.5% | yes |
+| RTK README | 3,642 | 894 | 75.5% | yes |
+| Agent Reach README | 4,513 | 355 | 92.1% | yes |
 | Rust Book | 3,140 | 769 | 75.5% | yes |
 | Search, Russian results | 477 | 477 | 0.0% | yes |
-| Search, two pages read | 10,680 | 1,186 | 88.9% | yes |
-| Git Book, Russian | 4,421 | 1,096 | 75.2% | yes |
-| Wikipedia, Russian | 13,594 | 1,186 | 91.3% | yes |
+| Search, two pages read | 10,756 | 1,186 | 89.0% | yes |
+| Git Book, Russian | 4,421 | 1,092 | 75.3% | yes |
+| Wikipedia, Russian | 13,751 | 1,186 | 91.4% | yes |
 | Python asyncio, other form | 10,626 | 1,175 | 88.9% | yes |
 | Git Book, other form | 4,421 | 1,093 | 75.3% | yes |
-| Wikipedia, other form | 13,594 | 1,188 | 91.3% | yes |
-| **Total** | **88,480** | **13,283** | **85.0%** | **14/14** |
+| Wikipedia, other form | 13,751 | 1,112 | 91.9% | yes |
+| **Total** | **88,924** | **11,987** | **86.5%** | **14/14** |
 
-The first seven rows are the original set. They total 30,667 tokens before and 5,882 after (80.8%, 7/7). On 2026-12-24 v0.1.0 and v0.2.0 both gave 30,635 and 5,874 (80.8%, 7/7).
+| Version | Full | eye | Anchors kept |
+| --- | ---: | ---: | ---: |
+| v0.6.0 | 88,480 | 13,286 | 12/14 |
+| v0.6.1 | 88,480 | 13,283 | 14/14 |
+| v0.7.0 | 88,924 | 11,987 | 14/14 |
 
-The other rows cover two searches, two Russian pages, and three focus phrases in another word form:
-
+- v0.7.0 stops when nothing else matches the focus. This saves the most on "Python JSON" and "Agent Reach README". Pages where matching text fills the budget stay the same.
+- **Full** is slightly higher, because v0.7.0 keeps text outside paragraphs that earlier versions dropped.
+- The first seven rows are the original set: 30,721 tokens before and 4,666 after (84.8%). On 2026-12-24 v0.1.0 and v0.2.0 both gave 30,635 and 5,874 (80.8%).
 - A list of search results is short, so eye returns it whole and saves nothing.
-- In the "other form" rows no focus word matches the passage exactly. v0.6.0 compared exact words. On the same cases it returned 13,286 tokens and kept 12 of 14 anchors: "shielding tasks" missed "wrap it in shield()", and "отменить индексацию" missed "отменим индексирование". v0.6.1 also matches other forms and keeps both.
-- In a third run the search with two pages failed, because the Wikipedia search returned HTTP 500. That run is not in the table.
+- In the "other form" rows no focus word matches the passage exactly. v0.6.0 compared exact words and lost two of the three passages.
 
 **Full** counts the text that `--full` would render from the same fetch, after extracting the main content and removing navigation. **eye** counts the actual plain text including titles, URLs and newlines. Both use tiktoken's `cl100k_base`. The total is 1 − sum(after) / sum(before). Live content and availability vary. Failures are reported and excluded from the total. If a page no longer contains the anchor, that is reported as a failure, not a miss.
 
