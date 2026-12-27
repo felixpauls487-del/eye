@@ -1,4 +1,4 @@
-"""Every fixed error a desktop action can raise needs Russian text without CLI flags."""
+"""Every fixed error on screen needs Russian text. The desktop never shows CLI flags."""
 
 import ast
 import re
@@ -6,7 +6,7 @@ from importlib.resources import files
 
 import pytest
 
-from eye.phrases import explain
+from eye.phrases import explain, explain_terminal
 
 # Messages for programs, developers or commands that the desktop never runs.
 SKIP = {"--pages needs a PDF URL, --file or stdin", "For a local document use eye --file PATH"}
@@ -15,14 +15,14 @@ SKIP |= {"Clipboard unavailable. Try /save or redirect the output"}
 MODULES = "net pdf read intake engine search social compact changes extras desk agents".split()
 
 
-def messages():
-    for module in MODULES:
+def messages(modules=MODULES, skip=SKIP):
+    for module in modules:
         source = files("eye").joinpath(module + ".py").read_text(encoding="utf-8")
         for node in ast.walk(ast.parse(source)):
             if not isinstance(node, ast.Call) or getattr(node.func, "id", "") != "EyeError":
                 continue
             for arg in node.args:
-                if isinstance(arg, ast.Constant) and arg.value not in SKIP:
+                if isinstance(arg, ast.Constant) and arg.value not in skip:
                     yield arg.value
 
 
@@ -32,6 +32,41 @@ def test_translation(message):
     assert re.search("[а-яё]", ru, re.I), ru
     for text in (ru, en):
         assert not re.search(r"--\w|(?<!\w)/(?:full|save)\b|\beye -", text), text
+
+
+@pytest.mark.parametrize("message", sorted(set(messages([*MODULES, "shell"], ()))))
+def test_terminal_translation(message):
+    ru = explain_terminal(message)
+    assert re.search("[а-яё]", ru, re.I), ru
+    # The terminal has no reading options, buttons or list of open sources.
+    assert not re.search("параметрах чтения|нажмите|один источник|другом окне", ru, re.I), ru
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("No previous view", "Назад идти некуда"),
+        ("No next view", "Вперёд идти некуда"),
+        ("Choose a source from auto  web", "Выберите источник поиска: auto  web"),
+        ("Choose a source", "Укажите файлы или ссылки после /batch"),
+        ("Choose up to five numbers from 1 to 7", "Выберите до пяти номеров от 1 до 7"),
+        ("Could not save file (OSError)", "Не удалось сохранить файл (OSError)"),
+        (
+            "PDF has 5 pages. Select up to 60 with --pages 1-5",
+            "В PDF страниц: 5. Запустите eye с --pages 1-5, не больше 60 за раз",
+        ),
+        (
+            "source 2: example.org returned HTTP 404 (kept search snippet)",
+            "источник 2: example.org ответил ошибкой HTTP 404 (оставлено описание из поиска)",
+        ),
+        (
+            "Incomplete comparison. Use /full or increase the budget.",
+            "Часть изменений скрыта. Введите /full или увеличьте бюджет.",
+        ),
+    ],
+)
+def test_terminal_hints(message, expected):
+    assert explain_terminal(message) == expected
 
 
 def test_dynamic_parts_and_joined_notes():

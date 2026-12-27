@@ -10,10 +10,12 @@ from urllib.parse import unquote
 import tiktoken
 
 from . import _native
+from .forms import MINOR, related
 from .net import EyeError
 from .read import Document
 
 WORD = re.compile(r"\w+", re.UNICODE)
+FORM = 0.6  # How much another form of a focus word counts next to an exact match
 
 
 class Report(NamedTuple):
@@ -36,6 +38,11 @@ def tokens(text):
 
 def words(text):
     return {w for w in WORD.findall(text.casefold()) if len(w) > 1}
+
+
+def topics(focus):
+    """Focus words, including one-letter names such as C."""
+    return {w for w in WORD.findall(focus.casefold()) if len(w) > 1 or w not in MINOR}
 
 
 def header(doc, index):
@@ -87,11 +94,24 @@ def ranked(blocks, focus):
                 seen.add(key)
                 rows.append((piece, words(piece)))
     freq = Counter(w for _, terms in rows for w in terms)
-    target = words(focus)
-    weights = {w: math.log1p(len(rows) / freq[w]) for w in target if freq[w]}
+    target = topics(focus)
+    # One-letter words count only when the focus asks for them.
+    found = [terms | (target & set(WORD.findall(piece.casefold()))) for piece, terms in rows]
+    exact = Counter(w for terms in found for w in terms & target)
+    weights = {w: math.log1p(len(rows) / exact[w]) for w in target if exact[w]}
+    forms = related(target, freq) if target else {}
+    loose = {}
+    for w, others in forms.items():
+        if count := sum(not others.isdisjoint(terms) for _, terms in rows):
+            loose[w] = FORM * math.log1p(len(rows) / count)
     scores = []
     for i, (piece, terms) in enumerate(rows):
-        hit = sum(weights.get(w, 0) for w in sorted(terms & target))
+        hit = 0
+        for w in sorted(target):
+            if w in found[i]:
+                hit += weights[w]
+            elif w in loose and not forms[w].isdisjoint(terms):
+                hit += loose[w]
         lead = 2 / (1 + i * 0.35)
         detail = min(len(terms) / 18, 1)
         specificity = sum(math.log1p(len(rows) / freq[w]) for w in sorted(terms)) / max(
@@ -118,6 +138,9 @@ def window(piece, target, remaining):
     if size < 3:
         return ""
     match = next((m for m in WORD.finditer(piece) if m[0].casefold() in target), None)
+    if match is None and target:
+        others = set().union(*related(target, words(piece)).values())
+        match = next((m for m in WORD.finditer(piece) if m[0].casefold() in others), None)
     offset = tokens(piece[: match.start()]) if match else 0
     ids = encoding().encode_ordinary(piece)
     start = max(0, min(offset - size // 3, len(ids) - size))
@@ -164,7 +187,7 @@ def excerpt(doc, index, limit, focus, selection=None):
     if remaining < 3:
         return ""
     chosen = []
-    target = words(focus)
+    target = topics(focus)
     if selection is not None:
         if key not in selection.ranking:
             selection.ranking[key] = ranked(doc.blocks, focus)
