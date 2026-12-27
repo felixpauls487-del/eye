@@ -251,3 +251,11 @@ def test_hostile_readme_takes_linear_time(part):
     start = time.perf_counter()
     markdown(part * 60000)
     assert time.perf_counter() - start < 2
+
+
+def test_short_address_reaches_the_reader(monkeypatch):
+    serve(monkeypatch, {"https://pypi.org/pypi/demo/2.0/json": project("2.0")})
+    view = engine.lookup(["https://pypi.org/project/demo/2.0/"])
+    assert view.docs[0].source == "package" and not view.warnings
+    serve(monkeypatch, {"https://registry.npmjs.org/zod/latest": {"version": "4.0.0"}})
+    assert engine.lookup(["npm:zod"]).docs[0].title == "zod 4.0.0 · npm"

@@ -128,6 +128,11 @@ RULES = tuple(
         (r"This file has (\d+) lines", "", r"Строк в файле: \1"),
         (r"This file is empty", "", "Файл пуст"),
         (
+            r"Nothing on the page matches the focus",
+            "",
+            "На странице ничего не найдено по теме",
+        ),
+        (
             r"Changes are not available\. Showing the description only\.",
             "",
             "Изменения недоступны. Показано только описание.",

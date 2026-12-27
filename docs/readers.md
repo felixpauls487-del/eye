@@ -37,6 +37,16 @@ eye https://github.com/encode/httpx/blob/master/httpx/_client.py --focus build_r
 
 A focus prefers the place that defines a name over the places that use it. Definitions are found by simple rules for common languages, not by a full parser. Very large pull requests come without their changes, and eye says so. Repository links such as `gh:owner/repo` still show the README.
 
+## Packages
+
+```sh
+eye pypi:httpx npm:zod crate:serde
+eye npm:@types/node -b 200
+eye https://pypi.org/project/requests/2.19.0/
+```
+
+eye shows the latest version, its date, dependencies, license, links and the required Python, Node or Rust version. PyPI also gives known vulnerabilities, and PyPI and crates.io the README. A link to one version shows that version. Yanked and deprecated packages are marked in the title. The data comes from the public JSON of each registry, no API key is needed. npm shows no README and no date for older versions.
+
 ## YouTube and Reddit
 
 ```sh
