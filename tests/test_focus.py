@@ -53,6 +53,12 @@ def test_forms_share_a_key(pair):
         "порт портал",
         "страница страна",
         "поток потолок",
+        "notes not",
+        "notation not",
+        "duration during",
+        "news new",
+        "тема тем",
+        "часть часто",
     ],
 )
 def test_different_words_stay_apart(pair):
@@ -71,6 +77,15 @@ def test_different_words_stay_apart(pair):
 )
 def test_focus_finds_the_passage(focus, passage):
     assert best(focus, passage) == passage
+
+
+def test_function_words_add_no_noise():
+    noise = [f"Item {i} is not available here." for i in range(20)]
+    answer = "Meeting notes are saved as Markdown."
+    scores = {piece: score for score, _, piece in ranked([*FILLER, *noise, answer], "notes")}
+    plain = {piece: score for score, _, piece in ranked([*FILLER, *noise, answer], "")}
+    assert scores[answer] > plain[answer]
+    assert all(scores[piece] == plain[piece] for piece in noise)
 
 
 def test_exact_match_wins():

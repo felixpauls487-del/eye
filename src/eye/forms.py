@@ -8,6 +8,23 @@ from functools import lru_cache
 
 # Single letters that are ordinary words. Others, such as C or R, can name a topic.
 MINOR = frozenset("aiавикосуя")
+# Function words match only themselves. Otherwise notes finds every "not".
+COMMON = frozenset(
+    "about after again also and any are because been before being but can could did does doing done "
+    "during each else even ever every few for from had has have having her here his how into its "
+    "just less many may more most much must new nor not now off once one only other our out over "
+    "same she should since some still such than that the their them then there these they this "
+    "those through too under until use very via was were what when where which while who why will "
+    "with would yet you your "
+    "без более больше был была были было быть вам вас ведь весь вместе вот все всегда всего всей "
+    "всем всех всю где даже для его ему если есть еще ещё здесь или иногда как какая какие какой "
+    "когда которая которого которой которые который которых кто куда лишь между меня мне много "
+    "может можно мой мы над надо нам нас него нее неё ней нет нибудь никогда них ничего ним ними "
+    "однако она они оно очень перед под пока после потом потому почти при про раз сам сама сами "
+    "само своей свои своих свой свою себе себя сейчас сначала снова также такая такие такой там "
+    "тебя тем теперь тех том тоже той только тому тот тут уже хотя часто чем через чего чем что "
+    "чтобы чуть эта эти этих это этого этой этом этому этот эту".split()
+)
 VOWEL = re.compile("[aeiouy]")
 # The shortest stem wins, so the longest ending is removed.
 RUSSIAN = re.compile(
@@ -53,6 +70,8 @@ def russian(word):
 
 @lru_cache(maxsize=16384)
 def keys(word):
+    if word in COMMON:
+        return frozenset()
     if len(word) > 3 and word.isalpha():
         if word.isascii():
             return frozenset(english(word))
