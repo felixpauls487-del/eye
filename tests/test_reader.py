@@ -1,5 +1,6 @@
 import io
 import json
+import time
 
 import pytest
 from pypdf import PdfWriter
@@ -9,7 +10,7 @@ from eye import engine, search
 from eye.compact import render
 from eye.net import EyeError, Response
 from eye.pdf import page_range
-from eye.read import THIN, Document, parse, read_file, read_input
+from eye.read import THIN, Document, parse, read_file, read_input, thin
 
 
 def make_pdf(*texts):
@@ -159,6 +160,14 @@ def test_page_without_content_gets_a_warning(monkeypatch, body, warned):
     view = engine.lookup(["https://example.org/"])
     assert view.warnings == ([f"source 1: {THIN}"] if warned else [])
     assert view.docs[0].blocks[0]
+
+
+@pytest.mark.parametrize("part", ["<noscript>", "<noscript", "</noscript>", "enable ", "could n"])
+def test_hostile_page_takes_linear_time(part):
+    doc = Document("Site", "https://example.org/", "page", [(part * 600)[:590]])
+    start = time.perf_counter()
+    thin("x" * 100 + part * 200000, doc)
+    assert time.perf_counter() - start < 1
 
 
 def test_rendered_and_local_pages_get_no_advice_to_render():

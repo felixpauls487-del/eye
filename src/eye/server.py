@@ -12,7 +12,7 @@ from .change_pages import Pending, resume
 from .changes import build_delta, snapshot
 from .net import EyeError, check_url
 from .pdf import page_range
-from .read import clean
+from .read import RENDER, clean
 from .search import PROVIDERS
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -139,7 +139,8 @@ def invoke(name, args, history, continuation=None):
         report = view.report(budget)
         text = report.text
         notes = view.warnings_for(report)
-    return text + "".join(f"Note: {clean(w)}\n" for w in notes)
+    # This server does not render pages, so do not suggest the option.
+    return text + "".join(f"Note: {clean(w).removesuffix(RENDER)}\n" for w in notes)
 
 
 def valid_id(value):

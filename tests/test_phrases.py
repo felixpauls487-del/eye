@@ -78,6 +78,13 @@ def test_page_without_content():
         assert "--" not in explain(THIN, ru) and explain(THIN, ru) != THIN
 
 
+def test_source_messages():
+    assert explain("Package not found: zod", True) == "Пакет не найден: zod"
+    assert explain("This file has 12 lines", True) == "Строк в файле: 12"
+    note = "source 1: Changes are not available. Showing the description only."
+    assert explain_terminal(note) == ("источник 1: Изменения недоступны. Показано только описание.")
+
+
 def test_dynamic_parts_and_joined_notes():
     text = "example.org returned HTTP 404 (kept search snippet) | wiki: no results"
     assert explain(text, False) == text
