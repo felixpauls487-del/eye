@@ -125,6 +125,27 @@ def hunks(path, body):
         yield fence(chunk, first, label, last=line - 1)
 
 
+def unquoted(name):
+    """Git writes other alphabets as octal bytes between quotes."""
+    if len(name) > 1 and name[0] == name[-1] == '"':
+        name = re.sub(
+            r"\\([0-7]{3}|.)",
+            lambda m: chr(int(m[1], 8) & 255) if len(m[1]) == 3 else m[1],
+            name[1:-1],
+        )
+        name = name.encode("latin-1", "replace").decode("utf-8", "replace")
+    return clean(name)
+
+
+def file_name(head, mark, renamed):
+    """The path in one header line of a diff, or an empty string."""
+    if match := re.search(rf"^{renamed} (.+)$", head, re.M):
+        return unquoted(match[1])
+    match = re.search(rf"^{mark} (.+)$", head, re.M)
+    name = unquoted(match[1].rstrip("\t")) if match else ""
+    return "" if name == "/dev/null" else name[2:]
+
+
 def changes(diff):
     """One passage that lists the changed files, then their changes."""
     names, found = [], []
@@ -132,10 +153,10 @@ def changes(diff):
         if not part.strip():
             continue
         head, mark, body = part.partition("\n@@ ")
-        old = re.search(r"^(?:--- a/|rename from )(.+)$", head, re.M)
-        new = re.search(r"^(?:\+\+\+ b/|rename to )(.+)$", head, re.M)
-        match = new or old
-        path = clean(match[1] if match else head.split("\n", 1)[0].rsplit(" b/", 1)[-1])
+        old = file_name(head, "---", "rename from")
+        new = file_name(head, "[+]{3}", "rename to")
+        first = head.split("\n", 1)[0]
+        path = new or old or unquoted(re.split(r' (?="?b/)', first)[-1]).removeprefix("b/")
         signs = [row[:1] for row in body.split("\n")[1:]]
         state = [f"+{signs.count('+')} −{signs.count('-')}"]
         if "\nnew file" in head:
@@ -143,7 +164,7 @@ def changes(diff):
         elif "\ndeleted file" in head:
             state.append("deleted")
         elif "\nrename from " in head:
-            state.append("was " + clean(old[1]))
+            state.append("was " + old)
         if "\nBinary files" in head:
             state[0] = "binary"
         names.append(f"{path} ({', '.join(state)})")
