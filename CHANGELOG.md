@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 • 2026-12-27
 
 - Rebuild Eye Desktop around separate sections for search, reading, the desk, AI and settings, in dark and light themes. Search all providers, follow page links, go back and forward, find text, pin quotes, write notes and prepare a prompt.
 - Ask a model or hold a conversation from the desktop with the same profiles as the terminal. Every request opens a preview first. Session keys stay in memory.

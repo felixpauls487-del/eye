@@ -7,7 +7,7 @@ Extract the entire Windows ZIP and open `Eye-Desktop.exe`. Keep `_internal` besi
 On macOS, Linux or Windows with Python 3.10+, install the desktop extra and launch it from a terminal. For the optional Rust accelerator, substitute the path to a downloaded platform wheel for the ZIP URL. Choose the wheel for your Python architecture. Qt has its own operating system requirements.
 
 ```sh
-uv tool install --reinstall "eye-web-cli[desktop] @ https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.5.2.zip"
+uv tool install --reinstall "eye-web-cli[desktop] @ https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.0.zip"
 eye-desktop --lang en
 ```
 
