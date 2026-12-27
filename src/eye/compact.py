@@ -86,6 +86,11 @@ def segments(block):
 
 
 def ranked(blocks, focus):
+    return rank(blocks, focus)[0]
+
+
+def rank(blocks, focus):
+    """Passages by score, and the source positions of those that match the focus."""
     seen = set()
     rows = []
     for block in blocks:
@@ -106,6 +111,7 @@ def ranked(blocks, focus):
         if count := sum(not others.isdisjoint(terms) for _, terms in rows):
             loose[w] = FORM * math.log1p(len(rows) / count)
     scores = []
+    hits = set()
     for i, (piece, terms) in enumerate(rows):
         hit = 0
         for w in sorted(target):
@@ -121,13 +127,40 @@ def ranked(blocks, focus):
         score = hit * 6 + lead + detail + 0.12 * specificity
         if focus and focus.casefold() in piece.casefold():
             score += 10
+            hits.add(i)
+        if hit:
+            hits.add(i)
         if hit and piece.startswith("~~~"):
             score += 3
             # The place that defines a name explains more than the places that use it.
             if any(definition(row.lstrip("+- ")).casefold() in target for row in piece.split("\n")):
                 score += 8
         scores.append((score, i, piece))
-    return sorted(scores, key=lambda x: (-x[0], x[1]))
+    return sorted(scores, key=lambda x: (-x[0], x[1])), hits
+
+
+def heading(piece):
+    """Guess, because passages do not keep their HTML tags."""
+    return len(piece) < 80 and "\n" not in piece and piece[-1] not in ".:;,!?…)"
+
+
+def nearby(rows, chosen, hits):
+    """Passages that explain the chosen matches: the line above, the text or code below."""
+    source = {row[1]: row for row in rows}
+    found = []
+    for i, piece in chosen:
+        above = source[i - 1][2] if i - 1 in source else ""
+        places = [i - 1] if above and (heading(above) or above.endswith(":")) else []
+        # A matching heading brings its section. Code needs nothing after it.
+        room = 4 if heading(piece) else 0 if piece.startswith("~~~") else 1
+        n = i + 1
+        while room and n in source and not heading(source[n][2]):
+            places.append(n)
+            # "For example:" is of no use without the example.
+            room -= not source[n][2].endswith(":")
+            n += 1
+        found.extend(n for n in places if n not in hits and n not in found)
+    return [source[n] for n in found]
 
 
 def window(piece, target, remaining):
@@ -194,27 +227,31 @@ def excerpt(doc, index, limit, focus, selection=None):
     target = topics(focus)
     if selection is not None:
         if key not in selection.ranking:
-            selection.ranking[key] = ranked(doc.blocks, focus)
-        rows = selection.ranking[key]
+            selection.ranking[key] = rank(doc.blocks, focus)
+        rows, hits = selection.ranking[key]
     else:
-        rows = ranked(doc.blocks, focus)
-    for _, i, piece in rows:
-        if remaining < 3:
-            break
-        if selection is None:
-            cost = tokens(piece) + 1
-        else:
-            if (key, i) not in selection.lengths:
-                selection.lengths[key, i] = tokens(piece) + 1
-            cost = selection.lengths[key, i]
-        if cost <= remaining:
-            chosen.append((i, piece))
-            remaining -= cost
-        elif not chosen and remaining >= 8:
-            fragment = window(piece, target, remaining)
-            if fragment:
-                chosen.append((i, fragment))
+        rows, hits = rank(doc.blocks, focus)
+    # Without a match every passage competes, as it does without a focus.
+    stages = [lambda: [row for row in rows if row[1] in hits], lambda: nearby(rows, chosen, hits)]
+    clipped = False
+    for stage in stages if hits else [lambda: rows]:
+        for _, i, piece in stage():
+            if remaining < 3 or clipped:
                 break
+            if selection is None:
+                cost = tokens(piece) + 1
+            else:
+                if (key, i) not in selection.lengths:
+                    selection.lengths[key, i] = tokens(piece) + 1
+                cost = selection.lengths[key, i]
+            if cost <= remaining:
+                chosen.append((i, piece))
+                remaining -= cost
+            elif not chosen and remaining >= 8:
+                fragment = window(piece, target, remaining)
+                if fragment:
+                    chosen.append((i, fragment))
+                    clipped = True
     while chosen:
         result = "\n".join([label, *(s for _, s in sorted(chosen))])
         if tokens(result) <= limit:
