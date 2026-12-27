@@ -31,6 +31,7 @@ def parser():
   eye --file report.pdf --pages 2-5      read selected pages
   eye yt:rfscVS0vtbw                     read captions or video details
   eye r:Python                           browse a public subreddit
+  eye pypi:httpx npm:zod crate:serde     check package versions
   eye https://example.org --changes      compare with your last read
   eye --agents                           list API profiles
   eye --chat                             open the agent conversation

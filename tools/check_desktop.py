@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QPushButton
 
 from eye import __version__, _native, agents, engine
 from eye.changes import Review, load
+from eye.desktop_widgets import fenced
 from eye.intake import Source
 from eye.net import EyeError
 from eye.read import Document, read_file
@@ -386,7 +387,19 @@ def check_shell(root, app, window):
     print(f"Longest pause with a large document: {longest:.2f} s")
 
 
+def check_code():
+    """Line numbers stand above the code, and the fence itself stays hidden."""
+    lines = ["Text", "~~~ L3-4 Client", "def send():", "    pass", "~~~", "~~~", "plain", "~~~"]
+    assert list(fenced(lines)) == [
+        ("Text", "body"),
+        ("L3-4 Client", "place"),
+        ("def send():\u2028    pass", "code"),
+        ("plain", "code"),
+    ]
+
+
 def test_window(root, app, *, screenshots=False):
+    check_code()
     window = Window("ru")
     window.set_theme("dark")
     if screenshots:
