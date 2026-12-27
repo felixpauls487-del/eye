@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 • 2026-12-27
+
+- Show errors and reading notes in Russian in the full-screen terminal. Hints name terminal commands and options.
+- Match other forms of a focus word in English and Russian, such as "cancelled" for "cancel" and "отмены" for "отмена". Exact matches still rank higher. One-letter names such as C count too.
+- Shrink the MCP tool definitions from 393 to 293 tokens. Input limits and warnings about untrusted content stay the same.
+- Extend the token benchmark with search, Russian pages and other word forms.
+
 ## 0.6.0 • 2026-12-27
 
 - Rebuild Eye Desktop around separate sections for search, reading, the desk, AI and settings, in dark and light themes. Search all providers, follow page links, go back and forward, find text, pin quotes, write notes and prepare a prompt.

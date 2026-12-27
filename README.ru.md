@@ -73,17 +73,17 @@ eye https://docs.python.org/3/whatsnew/3.14.html --changes --stats
 На Windows, macOS и Linux с [uv](https://docs.astral.sh/uv/) можно установить команду так.
 
 ```sh
-uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.0.zip
+uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.1.zip
 eye --demo --stats
 ```
 
 Для пакета нужен Python 3.10 или новее. При первом подсчёте токенов скачивается словарь. Дальше он берётся из локального кеша.
 
-Для обновления через uv используйте `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.0.zip`.
+Для обновления через uv используйте `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.1.zip`.
 
 ### Ускорение на Rust
 
-В обе сборки Windows и [пакеты для конкретной платформы](https://github.com/felixpauls487-del/eye/releases/tag/v0.6.0) встроено ускорение разбиения длинных абзацев и сравнения снимков. Скачайте файл с пометкой `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) или `linux_x86_64` (glibc 2.34 и новее). Выполните `uv tool install --reinstall ./имя_файла.whl`. Если библиотека загрузилась, команда `eye --version` покажет `(Rust)`.
+В обе сборки Windows и [пакеты для конкретной платформы](https://github.com/felixpauls487-del/eye/releases/tag/v0.6.1) встроено ускорение разбиения длинных абзацев и сравнения снимков. Скачайте файл с пометкой `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) или `linux_x86_64` (glibc 2.34 и новее). Выполните `uv tool install --reinstall ./имя_файла.whl`. Если библиотека загрузилась, команда `eye --version` покажет `(Rust)`.
 
 Команды установки из исходников выше и пакет `any.whl` используют Python. Если библиотека не загрузится, eye автоматически переключится на Python. Включить этот режим вручную можно через `EYE_PURE_PYTHON=1`. Ранжирование, лимиты токенов, форматы снимков и JSON одинаковы в обоих режимах.
 
@@ -177,7 +177,7 @@ git log -50 --oneline | eye - -f parser -b 160
 
 ## Сколько токенов сохраняется
 
-На [семи страницах](docs/benchmark.md) объём текста сократился с **30 635 до 5 874 токенов (−80,8%)**. Короткая страница из 41 токена осталась целой. На других данных результат изменится.
+В [14 замерах](docs/benchmark.md) объём текста сократился с **88 480 до 13 283 токенов (−85,0%)**. Поиск по теме в `--focus` находит и другие формы русских и английских слов. Короткая страница из 41 токена осталась целой. На других данных результат изменится.
 
 `--stats` сравнивает выжимку с полным извлечённым текстом в токенах `cl100k_base`. Лимит `-b` учитывает заголовки и ссылки. В JSON он применяется к полю `text`. Статистика и другие поля занимают дополнительные токены.
 

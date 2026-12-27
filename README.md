@@ -77,24 +77,24 @@ A partial diff keeps the old baseline so you can retry with `--full`. [How compa
 With [uv](https://docs.astral.sh/uv/) installed, try a single command without installing eye globally.
 
 ```sh
-uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.0.zip eye -i --demo
+uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.1.zip eye -i --demo
 ```
 
 Keep the `eye` command on your PATH with either installer.
 
 ```sh
-uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.0.zip
+uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.1.zip
 # or
-pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.0.zip
+pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.1.zip
 ```
 
 **Windows x64** users can download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
 
-Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.0.zip`.
+Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.6.1.zip`.
 
 ### Rust acceleration
 
-Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.6.0) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc 2.34+). Run `eye --version` to check for `(Rust)`.
+Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.6.1) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc 2.34+). Run `eye --version` to check for `(Rust)`.
 
 The source commands above and the `any.whl` package use portable Python. If the native library fails to load, eye uses Python automatically. Set `EYE_PURE_PYTHON=1` to force that mode. Both paths keep the same ranking, budget, snapshot and JSON formats.
 
@@ -167,9 +167,9 @@ Read up to five URLs per command, text, HTML, RSS, Atom or PDF. Plain PDF extrac
 
 ### Count what goes into the model
 
-On [seven live pages](docs/benchmark.md), default compaction reduced **30,635 tokens to 5,874** (80.8%). A 41-token page stayed intact. Results vary by document and focus. Short search results often need no reduction.
+In [14 live cases](docs/benchmark.md), default compaction reduced **88,480 tokens to 13,283** (85.0%). A 41-token page stayed intact. Results vary by document and focus. Short search results often need no reduction.
 
-- `--focus` ranks original passages by relevant words and phrases. The search query becomes the default focus for opened results.
+- `--focus` ranks original passages by relevant words and phrases, including other word forms in English and Russian. The search query becomes the default focus for opened results.
 - `--budget` caps the combined text, including URLs. `--stats` measures it against the full extraction with `cl100k_base` and prints to stderr.
 - `--json` returns text, sources, warnings and stats. Feed just `.text` to your model to respect the budget. See the [Python example](examples/agent.py).
 - `--full` skips passage selection. Use it to check missing context, especially exceptions and caveats.
