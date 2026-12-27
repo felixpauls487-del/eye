@@ -8,6 +8,7 @@ from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
 from .net import EyeError, check_url, get
+from .packages import package_page
 from .read import Document, clean
 from .repos import github_page
 
@@ -214,6 +215,7 @@ READERS = (
     youtube_link,
     reddit_link,
     github_page,
+    package_page,
 )
 
 

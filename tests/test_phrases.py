@@ -6,6 +6,7 @@ from importlib.resources import files
 
 import pytest
 
+from eye.packages import EXAMPLES
 from eye.phrases import explain, explain_terminal
 from eye.read import THIN
 
@@ -13,7 +14,10 @@ from eye.read import THIN
 SKIP = {"--pages needs a PDF URL, --file or stdin", "For a local document use eye --file PATH"}
 SKIP |= {"Pass up to 5 URLs or shortcuts. Use --focus for terms"}
 SKIP |= {"Clipboard unavailable. Try /save or redirect the output"}
-MODULES = "net pdf read intake engine search social compact changes extras desk agents".split()
+# Caught by its own reader and never shown.
+INTERNAL = {"Not a diff"}
+SKIP |= INTERNAL
+MODULES = "net pdf read intake engine search social compact changes extras desk agents repos packages".split()
 
 
 def messages(modules=MODULES, skip=SKIP):
@@ -35,7 +39,7 @@ def test_translation(message):
         assert not re.search(r"--\w|(?<!\w)/(?:full|save)\b|\beye -", text), text
 
 
-@pytest.mark.parametrize("message", sorted(set(messages([*MODULES, "shell"], ()))))
+@pytest.mark.parametrize("message", sorted(set(messages([*MODULES, "shell"], INTERNAL))))
 def test_terminal_translation(message):
     ru = explain_terminal(message)
     assert re.search("[а-яё]", ru, re.I), ru
@@ -80,6 +84,7 @@ def test_page_without_content():
 
 def test_source_messages():
     assert explain("Package not found: zod", True) == "Пакет не найден: zod"
+    assert explain(EXAMPLES, True).startswith("Нужен адрес вида pypi:httpx")
     assert explain("This file has 12 lines", True) == "Строк в файле: 12"
     note = "source 1: Changes are not available. Showing the description only."
     assert explain_terminal(note) == ("источник 1: Изменения недоступны. Показано только описание.")
