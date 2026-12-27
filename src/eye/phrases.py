@@ -72,6 +72,11 @@ RULES = tuple(
             "No readable text. The page may need JavaScript",
             "На странице нет текста. Возможно, ей нужен JavaScript",
         ),
+        (
+            r"Almost no text found\. The page may need JavaScript\. Try --render",
+            "Almost no text found. Try running page scripts in Reading options",
+            "Текста почти нет. Попробуйте запуск скриптов в параметрах чтения",
+        ),
         (r"Input exceeds 4 MiB", "The file exceeds 4 MiB", "Файл больше 4 МиБ"),
         (
             r"Expected UTF-8 text, HTML, a feed or a text PDF",
@@ -322,6 +327,10 @@ TERMINAL = tuple(
         (
             r"No PDF text found\. Scanned pages need OCR first",
             "В PDF нет текста. Для скана запустите eye с --ocr rus",
+        ),
+        (
+            r"Almost no text found\. The page may need JavaScript\. Try --render",
+            "Текста почти нет. Возможно, нужен JavaScript: запустите eye с --render",
         ),
         (
             r"OCR reads up to 10 pages\. Choose a range with --pages",
