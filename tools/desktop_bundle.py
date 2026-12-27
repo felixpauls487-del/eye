@@ -8,7 +8,7 @@ import time
 from importlib import metadata
 from pathlib import Path
 
-from windows_bundle import notices
+from windows_bundle import notices, version_file
 
 
 def verify_window(path):
@@ -57,6 +57,8 @@ if __name__ == "__main__":
             "--windowed",
             "--name",
             name,
+            "--version-file",
+            version_file(name, "Eye Desktop"),
             "--copy-metadata",
             "eye-web-cli",
             "--collect-all",

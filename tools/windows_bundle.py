@@ -34,6 +34,32 @@ def notices():
     Path("dist/NOTICES.txt").write_text(text, encoding="utf-8")
 
 
+def version_file(name, description):
+    """Describe the executable in its properties. Code signing checks the name and version."""
+    version = metadata.version("eye-web-cli")
+    numbers = (*map(int, version.split(".")), 0)
+    strings = {
+        "CompanyName": "eye contributors",
+        "FileDescription": description,
+        "FileVersion": version,
+        "InternalName": name,
+        "LegalCopyright": "MIT License",
+        "OriginalFilename": name + ".exe",
+        "ProductName": "eye",
+        "ProductVersion": version,
+    }
+    pairs = ", ".join(f"StringStruct({key!r}, {value!r})" for key, value in strings.items())
+    path = Path("build", name + "-version.txt").resolve()
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(
+        f"VSVersionInfo(ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}), kids=["
+        f"StringFileInfo([StringTable('040904B0', [{pairs}])]), "
+        "VarFileInfo([VarStruct('Translation', [1033, 1200])])])\n",
+        encoding="utf-8",
+    )
+    return str(path)
+
+
 def verify(exe, full):
     version = metadata.version("eye-web-cli")
     with TemporaryDirectory() as temp:
@@ -72,6 +98,8 @@ def build(name):
         "--onefile",
         "--name",
         name,
+        "--version-file",
+        version_file(name, "eye web reader"),
         "--copy-metadata",
         "eye-web-cli",
         "--hidden-import",
