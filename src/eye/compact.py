@@ -22,10 +22,19 @@ STRESS = re.compile("(?<=[аеёиоуыэюяіїє])[\u0300\u0301]", re.I)
 FORM = 0.6  # How much another form of a focus word counts next to an exact match
 UNDER = 0.5  # How much a focus word in the heading counts for the passages below it
 SECTION = 12  # How many passages below a heading still belong to it
+INSIDE = 0.6  # How much a focus word inside a longer name in code counts, as in MAX_RETRIES
+NAMED = 14  # What a line of code earns when it sets a name made of the focus words
 BELOW = 0.5  # How much a match in the caption of a picture counts
 CUT = 300  # Longer paragraphs compete as groups of whole sentences
 FLOOR = 600  # Cutting a short page further loses answers and saves little
 NEAR = 300  # How many characters away a bracket still encloses the end of a sentence
+# The words inside a name: MAX_RETRIES, maxRetries and HTTPServer have two each.
+PART = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
+# A name that gets a value: NAME = 1, "name": 1, name: int = 1 or #define NAME 1.
+SETS = re.compile(
+    r"(?:(?:export|const|let|var|final|static|public|private|readonly|#define)\s+)*"
+    r"(?:[\w$]+\.)*[\"']?([\w$]{3,})[\"']?\s*(?::[^=\n]{0,80})?(?:=(?!=)|:|\s(?=\d))"
+)
 STOP = re.compile(r"[.!?。！？]\s+")
 # A page or answer number that every part of a passage needs, such as [p.3] or [a/231855 2024].
 MARK = re.compile(r"\[(?:p\.|a/)[^\]\n]{1,60}\] ")
@@ -56,6 +65,33 @@ def fold(text):
 
 def words(text):
     return {w for w in WORD.findall(fold(text)) if len(w) > 1}
+
+
+def parts(name):
+    """The words inside a name in code, in lower case."""
+    return {part.casefold() for part in PART.findall(name) if len(part) > 1}
+
+
+def inner(piece):
+    """Words inside the longer names of a code passage."""
+    return {part for name in set(WORD.findall(piece)) for part in parts(name)}
+
+
+def naming(piece, target, forms):
+    """How well a line that sets a name matches the focus, from 0 to 1."""
+    best = 0
+    for line in piece.split("\n"):
+        if not (match := SETS.match(line.lstrip("+- \t")[:300])):
+            continue
+        own = parts(match[1])
+        # Two words of a question can be one in code: "pool size" and POOLSIZE.
+        solid = match[1].casefold()
+        count = sum(
+            w in own or not forms[w].isdisjoint(own) or (len(w) > 3 and w in solid) for w in target
+        )
+        if count > 1 or count == len(target):
+            best = max(best, count / len(target) * (0.8 + 0.2 * count / max(count, len(own))))
+    return best
 
 
 def topics(focus):
@@ -193,9 +229,14 @@ def rank(blocks, focus):
     found = [terms | (target & set(WORD.findall(fold(piece)))) for piece, terms in rows]
     exact = Counter(w for terms in found for w in terms & target)
     weights = {w: math.log1p(len(rows) / exact[w]) for w in target if exact[w]}
-    forms = related(target, freq) if target else {}
-    loose = {}
+    # In code a word of the question often stands inside a name.
+    inside = [inner(p) - t if p.startswith("~~~") else frozenset() for p, t in rows]
+    deep = Counter(w for terms in inside for w in terms)
+    forms = related(target, {**freq, **deep}) if target else {}
+    loose, within = {}, {}
     for w, others in forms.items():
+        if count := sum(w in t or not others.isdisjoint(t) for t in inside):
+            within[w] = INSIDE * math.log1p(len(rows) / count)
         if count := sum(not others.isdisjoint(terms) for _, terms in rows):
             loose[w] = FORM * math.log1p(len(rows) / count)
     scores = []
@@ -209,6 +250,8 @@ def rank(blocks, focus):
                 own[w] = weights[w]
             elif w in loose and not forms[w].isdisjoint(terms):
                 own[w] = loose[w]
+            elif w in inside[i] or not forms[w].isdisjoint(inside[i]):
+                own[w] = within[w]
         hit = sum(own.values())
         if heading(piece):
             above, title = i, own
@@ -234,7 +277,7 @@ def rank(blocks, focus):
                 defined += 1
                 score += 12
         if hit and piece.startswith("~~~"):
-            score += 3
+            score += 3 + NAMED * naming(piece, target, forms)
             # The place that defines a name explains more than the places that use it.
             if any(definition(row.lstrip("+- ")).casefold() in target for row in piece.split("\n")):
                 score += 8

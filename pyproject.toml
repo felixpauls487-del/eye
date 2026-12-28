@@ -22,6 +22,8 @@ dependencies = [
 
 [project.scripts]
 eye = "eye.cli:main"
+# Programs from the MCP registry run "uvx eye-web-cli --mcp".
+eye-web-cli = "eye.cli:main"
 
 [project.gui-scripts]
 eye-desktop = "eye.desktop:main"
