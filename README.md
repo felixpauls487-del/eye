@@ -90,7 +90,7 @@ pipx install eye-web-cli
 
 **Windows x64** users can download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
 
-Upgrading an existing uv installation? Use `uv tool install --reinstall eye-web-cli`. To install the source code instead of the package from [PyPI](https://pypi.org/project/eye-web-cli/), replace the name with `https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip`.
+Upgrading an existing uv installation? Use `uv tool install --reinstall eye-web-cli`. To install the source code instead of the package from [PyPI](https://pypi.org/project/eye-web-cli/), replace the name with `https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.6.zip`.
 
 ### Rust acceleration
 

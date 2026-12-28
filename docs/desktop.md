@@ -31,7 +31,7 @@ The narrow menu on the left switches between five sections. The bar at the top w
 
 **AI.** Choose one of the [profiles](workbench.md#connect-a-profile), enter a model ID and, if the profile needs one, a key. The key stays in memory until you close the window. **About materials** asks one question about the desk, or about the open text when the desk is empty. **Conversation** sends the desk with the last three exchanges. Enter opens a preview with the exact text and address. Only **Send** (Ctrl+G) contacts the provider. After an error your question returns to the field, and nothing is sent again by itself.
 
-**Settings.** Choose a dark or light theme, the language and the number of search results. Eye remembers them in `desktop.json` next to the snapshots.
+**Settings.** Choose a dark or light theme, the language and the number of search results. On Windows you can turn on quiet click sounds. Eye remembers them in `desktop.json` next to the snapshots.
 
 **Connect to AI programs**, also in Settings, lets Claude Code, Cursor or VS Code search and read pages with eye themselves. Other settings of the program stay, and the previous file is saved as `mcp.json.bak`. For any other program copy the entry and paste it into its MCP settings. In the Windows ZIP the entry starts `Eye-Desktop.exe --mcp`, which opens no window. Connect again after moving the folder. [What the tools can do](agents.md).
 
@@ -67,5 +67,5 @@ Terminal applications receive dropped paths as text when supported by the host. 
 - **Стол.** Ctrl+D закрепляет текущий текст, ниже можно добавить заметки. Опишите задачу и нажмите **Собрать**, чтобы получить задание с источниками. Всё происходит на компьютере.
 - **ИИ.** Выберите [профиль](workbench.md#настройка), укажите ID модели и при необходимости ключ. Он хранится в памяти до закрытия окна. Enter показывает точный текст запроса и адрес. Запрос уходит только по кнопке **Отправить** (Ctrl+G). После ошибки вопрос возвращается в поле, повторной отправки нет.
 - **Подключение к ИИ** находится в настройках. Claude Code, Cursor и VS Code смогут сами искать и читать страницы через eye. Остальные настройки программы сохранятся, прежний файл останется рядом как `mcp.json.bak`. Для другой программы скопируйте запись и вставьте в её настройки MCP. В архиве для Windows запись запускает `Eye-Desktop.exe --mcp`, окно при этом не открывается. Если перенесли папку, подключите заново.
-- **Настройки.** Тёмная или светлая тема, язык и число результатов. Ctrl+K открывает список всех команд, в нём работают и названия из терминала, например `/links`.
+- **Настройки.** Тёмная или светлая тема, язык и число результатов. На Windows можно включить тихие звуки кликов. Ctrl+K открывает список всех команд, в нём работают и названия из терминала, например `/links`.
 - В терминале перетащите нижний ползунок, нажмите F3 для точного лимита, F9 для сравнения и Ctrl+Y для копирования. Команда `/accept` сохраняет новую версию, `/context` выходит без сохранения. В режиме `--plain` доступны `/budget 8000`, `/changes` и `/copy`. Если терминал не передаёт перетащенные пути, используйте `/batch "файл с пробелами.pdf" https://example.org`.

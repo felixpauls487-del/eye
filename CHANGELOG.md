@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.6 • 2026-12-28
+
+Added
+
+- Hear a quiet click for buttons, tabs and results in Eye Desktop on Windows. The sound is off until you turn it on in Settings.
+
+Fixed
+
+- Keep abbreviations, initials and text in brackets inside their sentence. A definition such as "Фотосинтез (от др.-греч. φῶς) — …" is no longer cut after "греч.". For "what is X" the excerpt contains the definition on 82 of 90 Wikipedia articles instead of 68.
+- Find a definition below a long table, or with a footnote or brackets before it.
+
 ## 0.7.5 • 2026-12-28
 
 Added
