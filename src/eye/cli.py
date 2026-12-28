@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, _native, engine
+from . import __version__, _native, clients, engine
 from .engine import View
 from .net import EyeError
 from .pdf import page_range
@@ -31,6 +31,7 @@ def parser():
   eye --file report.pdf --pages 2-5      read selected pages
   eye yt:rfscVS0vtbw                     read captions or video details
   eye r:Python                           browse a public subreddit
+  eye --setup cursor                     connect eye to Cursor, Claude Code or VS Code
   eye pypi:httpx npm:zod crate:serde     check package versions
   eye https://example.org --changes      compare with your last read
   eye --agents                           list API profiles
@@ -109,6 +110,18 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
     )
     out.add_argument("--stats", action="store_true", help="measure token savings on stderr")
     p.add_argument("--mcp", action="store_true", help="serve read-only agent tools over stdio")
+    p.add_argument(
+        "--setup",
+        choices=clients.CLIENTS,
+        metavar="CLIENT",
+        help="connect eye to an AI client: claude-code, cursor or vscode",
+    )
+    p.add_argument(
+        "--print",
+        dest="print_only",
+        action="store_true",
+        help="with --setup: show the settings without writing them",
+    )
     p.add_argument("--demo", action="store_true", help="read a bundled sample")
     backend = " (Rust)" if _native.available() else ""
     p.add_argument("-V", "--version", action="version", version=f"eye {__version__}{backend}")
@@ -277,6 +290,13 @@ def show_agents(args, ui):
 
 
 def run(args, ui, p):
+    if args.print_only and not args.setup:
+        raise EyeError("Use --print with --setup")
+    if args.setup:
+        if args.target:
+            raise EyeError("--setup takes no address. For VS Code, run it in the project folder")
+        print(clients.setup(args.setup, dry_run=args.print_only))
+        return
     if args.desktop and args == p.parse_args(
         ["--desktop", *(["--lang", args.lang] if args.lang else []), "--", *args.target]
     ):
