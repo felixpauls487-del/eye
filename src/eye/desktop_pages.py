@@ -938,6 +938,13 @@ class SettingsPage(QWidget):
             "От 1 до 10 на каждый запрос",
         )
 
+        self.sounds = Segment()
+        w.say(self.sounds.add(False).setText, "Off", "Выкл.")
+        w.say(self.sounds.add(True).setText, "On", "Вкл.")
+        self.sounds.chosen.connect(w.set_sounds)
+        if w.sounds.available:
+            self.option(box, "Click sounds", "Звуки кликов", self.sounds)
+
         box.addSpacing(10)
         w.say(label(box, "section").setText, "Connect to AI programs", "Подключение к ИИ")
         w.say(
@@ -1036,6 +1043,7 @@ class SettingsPage(QWidget):
         w = self.w
         self.theme.select(w.theme)
         self.lang.select("ru" if w.ru else "en")
+        self.sounds.select(w.sounds.on)
         self.limit.blockSignals(True)
         self.limit.setValue(w.limit)
         self.limit.blockSignals(False)

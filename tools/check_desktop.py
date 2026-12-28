@@ -7,13 +7,23 @@ import sys
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QDropEvent, QTextLayout
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from eye import __version__, _native, agents, cache, clients, desktop_connect, engine
+from eye import (
+    __version__,
+    _native,
+    agents,
+    cache,
+    clients,
+    desktop_connect,
+    desktop_sounds,
+    engine,
+)
 from eye.changes import Review, load
 from eye.desktop_widgets import fenced
 from eye.intake import Source
@@ -466,6 +476,39 @@ def check_shell(root, app, window):
     print(f"Longest pause with a large document: {longest:.2f} s")
 
 
+def check_sounds(app, window):
+    """Only real clicks tick, only while the sound is on, and the choice is kept."""
+    played = []
+    speaker, available = window.sounds.speaker, desktop_sounds.Sounds.available
+    window.sounds.speaker = SimpleNamespace(
+        open=lambda: None, close=lambda: None, play=lambda: played.append(1)
+    )
+    desktop_sounds.Sounds.available = True
+
+    def click(button):
+        before = len(played)
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        return len(played) - before
+
+    try:
+        window.go("settings")
+        page = window.pages["settings"]
+        assert not window.sounds.on and click(window.nav["desk"]) == 0
+        page.sounds.buttons[True].click()
+        assert window.sounds.on and window.saved()["sounds"] is True
+        assert len(played) == 1
+        assert click(window.nav["search"]) == 1 and window.page == "search"
+        window.nav["ai"].setEnabled(False)
+        assert click(window.nav["ai"]) == 0
+        window.nav["ai"].setEnabled(True)
+        window.nav["ai"].click()  # A shortcut or the keyboard stays silent.
+        assert len(played) == 2
+        page.sounds.buttons[False].click()
+        assert not window.saved()["sounds"] and click(window.nav["search"]) == 0
+    finally:
+        window.sounds.speaker, desktop_sounds.Sounds.available = speaker, available
+
+
 def check_code():
     """Line numbers stand above the code, and the fence itself stays hidden."""
     lines = ["Text", "~~~ L3-4 Client", "def send():", "    pass", "~~~", "~~~", "plain", "~~~"]
@@ -533,12 +576,13 @@ def test_window(root, app, *, screenshots=False):
     check_agents(app, window)
     check_connect(root, app, window)
     check_shell(root, app, window)
+    check_sounds(app, window)
     window.close()
     print(
         "Verified desktop",
         __version__,
         sys.platform,
-        "files, budget, snapshots, search, links, history, desk, agents, themes, language",
+        "files, budget, snapshots, search, links, history, desk, agents, themes, language, sounds",
     )
 
 
