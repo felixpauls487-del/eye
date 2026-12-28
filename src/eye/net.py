@@ -121,7 +121,7 @@ def decode(data, charset=""):
     return guess(data) if codec == "utf-8" else data.decode(codec, "replace")
 
 
-def get(url, *, api_key=None, allow_pdf=False, script=False):
+def get(url, *, api_key=None, allow_pdf=False, script=False, patience=9):
     for _ in range(6):
         parts = check_url(url)
         host = parts.hostname.encode("idna").decode()
@@ -154,7 +154,7 @@ def get(url, *, api_key=None, allow_pdf=False, script=False):
                     headers=headers,
                     redirect=False,
                     retries=False,
-                    timeout=urllib3.Timeout(connect=4, read=9),
+                    timeout=urllib3.Timeout(connect=min(4, patience), read=patience),
                     preload_content=False,
                 ) as r,
             ):
