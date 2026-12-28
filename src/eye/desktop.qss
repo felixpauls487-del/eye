@@ -106,6 +106,10 @@ QPushButton#action { background: @surface; border: 1px solid @line; border-radiu
 QPushButton#action:hover { border-color: @accent; background: @hover; }
 QPushButton#action:focus { border-color: @accent; }
 
+QPushButton#goal { background: @surface; border: 1px solid @line; border-radius: 11px; min-height: 66px; text-align: left; padding: 0 18px; }
+QPushButton#goal:hover { border-color: @accent; background: @hover; }
+QPushButton#goal:focus { border-color: @accent; }
+
 QPushButton#sample { background: transparent; border: 1px solid transparent; border-radius: 8px; min-height: 32px; }
 QPushButton#sample:hover { background: @hover; }
 QPushButton#sample:focus { border-color: @accent; }

@@ -776,7 +776,8 @@ class Toast(QFrame):
         self.place()
         self.show()
         self.raise_()
-        self.timer.start(6000 if action else 2600)
+        # A sentence takes longer to read than a word.
+        self.timer.start(6000 if action or len(text) > 32 else 2600)
 
     def place(self):
         parent = self.parentWidget()

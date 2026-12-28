@@ -32,12 +32,14 @@ from .desktop_commands import Commands
 from .desktop_connect import Connect
 from .desktop_desk import DeskActions
 from .desktop_pages import (
+    AMOUNTS,
     AiPage,
     Combo,
     DeskPage,
     ReadPage,
     SearchPage,
     SettingsPage,
+    ShortenSheet,
 )
 from .desktop_sounds import Sounds
 from .desktop_sources import Sources
@@ -106,6 +108,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.theme = saved.get("theme") if saved.get("theme") in ("dark", "light") else "system"
         limit = saved.get("limit")
         self.limit = limit if type(limit) is int and 1 <= limit <= 10 else 5
+        self.expert = saved.get("expert") is True
         self.extras = {
             "ocr": installed("tesserocr", "pypdfium2", "PIL"),
             "render": installed("playwright"),
@@ -183,6 +186,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         QApplication.styleHints().colorSchemeChanged.connect(self.follow_system)
         QApplication.instance().focusChanged.connect(self.keep_focus)
         self.apply_theme()
+        self.show_mode()
         self.pages["search"].show_hits()
         self.pages["read"].rebuild()
         self.pages["desk"].rebuild()
@@ -339,11 +343,6 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.query.setAcceptDrops(False)
         self.query.installEventFilter(self)
         self.query.returnPressed.connect(self.submit)
-        self.say(
-            self.query.setPlaceholderText,
-            "Search, links or docs:react.dev hooks",
-            "Поиск, ссылки или docs:react.dev hooks",
-        )
         self.build_sites()
         box.addWidget(self.query, 1)
         self.provider = Combo()
@@ -478,6 +477,28 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         if on:
             self.sounds.click()
 
+    def set_expert(self, on):
+        self.expert = on
+        self.remember(expert=on)
+        self.show_mode()
+        self.sync()
+        self.pages["settings"].sync()
+
+    def show_mode(self):
+        """Parts of the window that differ between the simple view and the one for experts."""
+        self.query.setPlaceholderText(
+            self.t(
+                "Search, links or docs:react.dev hooks", "Поиск, ссылки или docs:react.dev hooks"
+            )
+            if self.expert
+            else self.t("Ask a question or paste a link", "Задайте вопрос или вставьте ссылку")
+        )
+        self.pages["read"].show_mode()
+        if self.hits is None:
+            self.pages["search"].show_hits()
+        if self.report:
+            self.show_size(self.report.stats)
+
     def apply_theme(self):
         hints = QApplication.styleHints()
         if hasattr(hints, "setColorScheme"):  # Qt 6.8. Title bars and file dialogs match.
@@ -513,6 +534,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         for setter, en, ru in self.phrases:
             setter(self.t(en, ru))
         self.name_providers()
+        self.show_mode()
         self.show_budget()
         self.pages["search"].title()
         self.redraw()
@@ -692,6 +714,26 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.query.setFocus()
         self.query.selectAll()
 
+    def begin_question(self):
+        """The cursor alone is easy to miss, so say where to type."""
+        self.query.clear()
+        self.query.setFocus()
+        self.toast.say(
+            self.t(
+                "Type your question in the field above and press Enter",
+                "Напишите вопрос в строке сверху и нажмите Enter",
+            )
+        )
+
+    def open_shorten(self):
+        if not self.busy:
+            sheet = ShortenSheet(self)
+            self.overlay.show_sheet(sheet, sheet.link)
+
+    def show_connect(self):
+        self.go("settings")
+        self.pages["settings"].show_connect()
+
     def focus_profile(self):
         self.go("ai")
         self.pages["ai"].profile.setFocus()
@@ -699,6 +741,9 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
     def focus_budget(self):
         if self.items:
             self.go("read")
+            if not self.expert:
+                amounts = self.pages["read"].amounts
+                return amounts.buttons[amounts.value].setFocus()
             self.value.setFocus()
             self.value.selectAll()
 
@@ -832,6 +877,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         """Auto and Full have no number of their own. The field shows their name."""
         mode = "auto" if self.auto else "full" if self.full else self.value.value()
         self.presets.select(mode)
+        self.pages["read"].amounts.select(self.amount())
         if self.auto or self.full:
             self.value.blockSignals(True)
             self.value.setMinimum(31)
@@ -841,8 +887,23 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
             self.value.setValue(31)
             self.value.blockSignals(False)
 
+    def amount(self):
+        """The simple name closest to the budget. The sample and experts use other numbers."""
+        if self.auto or self.full:
+            return "medium" if self.auto else "full"
+        value = self.value.value()
+        return "short" if value <= 1000 else "medium" if value <= 4000 else "long"
+
+    def set_amount(self, name):
+        self.set_budget(next(budget for key, budget, *_ in AMOUNTS if key == name))
+
     def nudge(self, direction):
-        if self.report and self.page == "read":
+        if self.report and self.page == "read" and not self.expert:
+            names = [name for name, *_ in AMOUNTS]
+            place = names.index(self.amount()) + direction
+            if 0 <= place < len(names):
+                self.set_amount(names[place])
+        elif self.report and self.page == "read":
             step = max(32, self.slider.maximum() // 40)
             self.set_budget(min(self.slider.maximum(), self.slider.value() + direction * step))
 
@@ -890,7 +951,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         fresh = self.track_limit is None
         self.report = report
         stats = report.stats
-        before, after = stats["before"], stats["after"]
+        before = stats["before"]
         self.slider.blockSignals(True)
         value = stats["budget"] if self.auto else 32 if self.full else self.value.value()
         if fresh:
@@ -900,6 +961,11 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.slider.setValue(self.track_limit if self.full else value)
         self.slider.blockSignals(False)
         self.preview.show_report(report, self.view.focus, keep=not fresh if keep is None else keep)
+        self.show_size(stats)
+        self.sync()
+
+    def show_size(self, stats):
+        before, after = stats["before"], stats["after"]
         change = stats.get("change")
         stale = self.selected is not None and self.items[self.selected].stale
         unit = self.t(" tokens", " ток.")
@@ -913,11 +979,15 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
             info = f"+{stats['added']}   −{stats['removed']}   ·   {self.num(after)}{unit}"
         elif after < before:
             saved = f"{stats['saved_pct']:.0f}"
-            info = f"{self.num(before)} → {self.num(after)}{unit}   −{saved}%"
+            info = (
+                f"{self.num(before)} → {self.num(after)}{unit}   −{saved}%"
+                if self.expert
+                else self.t(f"{saved}% shorter", f"Короче на {saved}%")
+            )
         else:
-            info = self.num(after) + unit
+            info = self.num(after) + unit if self.expert else self.t("Whole text", "Весь текст")
         self.meta.setText(info)
-        self.sync()
+        self.meta.setToolTip(f"{self.num(before)} → {self.num(after)}{unit} · cl100k_base")
 
     # State shown on screen
 

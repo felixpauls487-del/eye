@@ -514,6 +514,82 @@ def check_sounds(app, window):
         window.sounds.speaker, desktop_sounds.Sounds.available = speaker, available
 
 
+def check_simple(app, window):
+    """Newcomers start with three choices and plain words. Experts keep the exact controls."""
+    start, read = window.pages["search"], window.pages["read"]
+    settings = window.pages["settings"]
+    window.close_all()
+    window.set_budget(2000)
+    window.home()
+    assert not window.expert and start.stack.currentWidget() is start.simple
+    assert "вопрос" in window.query.placeholderText()
+    window.query.setText("old text")
+    find, shorten, connect = start.choices
+    find.click()
+    assert not window.query.text() and "Enter" in window.toast.text.text()
+    start.examples[0].click()
+    assert window.query.text() == "что такое API"
+    window.set_language("en")
+    start.examples[0].click()
+    assert window.query.text() == "what is an API"
+    window.set_language("ru")
+    window.query.clear()
+
+    connect.click()
+    app.processEvents()
+    app.processEvents()
+    assert window.page == "settings" and settings.area.verticalScrollBar().value() > 0
+    window.home()
+
+    # The sheet takes an address without its beginning and explains what is not a link.
+    shorten.click()
+    sheet = window.overlay.sheet
+    assert not sheet.open.isEnabled()
+    for text in ("как центрировать div", "привет", "javascript:alert(1)", "file:///etc/passwd"):
+        sheet.link.setText(text)
+        sheet.accept()
+        assert window.overlay.sheet is sheet and "не ссылка" in sheet.problem.text(), text
+    sheet.link.setText("example.org/article")
+    assert not sheet.problem.text()
+    QTest.keyClick(sheet.link, Qt.Key.Key_Return)
+    report = wait(app, window)
+    assert window.overlay.sheet is None and window.items[0].source == Source(WEB + "article")
+
+    # Amounts in words stand for budgets, and the size is given without tokens.
+    window.go("read")
+    assert read.amounts.isVisibleTo(window) and not read.slider.isVisibleTo(window)
+    assert read.amounts.value == "medium" and window.meta.text() == "Весь текст"
+    read.copy.click()
+    assert app.clipboard().text() == report.text and "ChatGPT" in window.toast.text.text()
+    for name, budget in (("short", 500), ("long", 8000), ("medium", 2000)):
+        read.amounts.buttons[name].click()
+        assert wait(app, window).stats["budget"] == budget and read.amounts.value == name
+    window.nudge(1)
+    assert wait(app, window).stats["budget"] == 8000
+    window.nudge(1)
+    wait(app, window)
+    assert window.full and read.amounts.value == "full"
+    window.nudge(1)
+    assert window.full
+    window.demo()
+    wait(app, window)
+    assert window.meta.text() == "Короче на 48%" and "233" in window.meta.toolTip()
+
+    settings.mode.buttons[True].click()
+    assert window.saved()["expert"] is True and settings.mode.value is True
+    assert read.slider.isVisibleTo(read) and not read.amounts.isVisibleTo(read)
+    assert "233" in window.meta.text() and "docs:" in window.query.placeholderText()
+    window.close_all()
+    window.home()
+    assert start.stack.currentWidget() is start.expert
+    again = Window()
+    assert again.expert
+    again.close()
+    window.open_palette("простой вид")
+    window.overlay.sheet.run()
+    assert not window.expert and start.stack.currentWidget() is start.simple
+
+
 def check_code():
     """Line numbers stand above the code, and the fence itself stays hidden."""
     lines = ["Text", "~~~ L3-4 Client", "def send():", "    pass", "~~~", "~~~", "plain", "~~~"]
@@ -581,13 +657,14 @@ def test_window(root, app, *, screenshots=False):
     check_agents(app, window)
     check_connect(root, app, window)
     check_shell(root, app, window)
+    check_simple(app, window)
     check_sounds(app, window)
     window.close()
     print(
         "Verified desktop",
         __version__,
         sys.platform,
-        "files, budget, snapshots, search, links, history, desk, agents, themes, language, sounds",
+        "files, budget, snapshots, search, links, history, desk, agents, themes, language, simple view, sounds",
     )
 
 
