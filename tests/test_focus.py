@@ -171,3 +171,20 @@ def test_context_after_a_match_is_short():
     every = [(i, piece) for _, i, piece in rows]
     assert len(nearby(rows, every, set())) == len(rows)
     assert time.perf_counter() - start < 15  # Quadratic time takes minutes
+
+
+def test_words_inside_names_find_the_line_that_sets_them():
+    code = [
+        "~~~ L1-6\ndef wait(timeout):\n    # The default is used without a timeout.\n    return timeout\n~~~",
+        "~~~ L10-14\nclass Timeout:\n    def __init__(self, timeout):\n        self.timeout = timeout\n~~~",
+        "~~~ L20-21\nDEFAULT_TIMEOUT_CONFIG = Timeout(timeout=5.0)\nDEFAULT_POOLSIZE = 10\n~~~",
+        "~~~ L30\nmaxContentLength: -1,\n~~~",
+    ]
+    for question in ("default timeout", "default pool size"):
+        assert "DEFAULT_TIMEOUT_CONFIG" in ranked(code, question)[0][2]
+    assert "maxContentLength" in ranked(code, "max content length")[0][2]
+
+
+def test_names_in_ordinary_text_stay_whole():
+    text = ["Set DEFAULT_TIMEOUT in the settings.", "The default timeout is five seconds."]
+    assert ranked(text, "default timeout")[0][2] == text[1]
