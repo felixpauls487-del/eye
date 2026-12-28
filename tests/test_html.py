@@ -4,6 +4,7 @@ import time
 
 import pytest
 
+from eye.html import Caption
 from eye.net import Response
 from eye.read import parse
 
@@ -77,6 +78,37 @@ def test_code_keeps_its_lines(code):
     assert read(f"<p>Run:<pre>{code}</pre>").blocks == ["Run:", "~~~\nif a:\n    b()\n~~~"]
 
 
+def test_captions_of_pictures_are_told_from_text():
+    page = f"""<h1>Lake</h1><p>Text before the picture.</p>
+    <figure><img src=a><figcaption>A boat <i>on</i> the lake</figcaption></figure>
+    <figure><img src=b><figcaption><p>A castle, 1890</p><p>From the north</p></figcaption></figure>
+    <div class="thumb"><img src=c><div class="thumbcaption">{LONG}</div></div>
+    <table><tr><td><img src=d><div class="infobox-caption">The harbour</div></td></tr>
+    <tr><th>Area</th><td>12 km</td></tr>
+    <tr><td><span class="media-caption">Flag</span></td><td>Since 1950</td></tr></table>
+    <figure><pre>x = 1</pre><figcaption>Listing 1: a value</figcaption></figure>
+    <figure><table><caption>Rain</caption><tr><td>May<td>9</table>
+    <figcaption>Table 1: rain</figcaption></figure><p>Text after it.</p>"""
+    blocks = read(page).blocks
+    pictures = [
+        "A boat on the lake",
+        "A castle, 1890",
+        "From the north",
+        LONG,
+        "The harbour",
+    ]
+    assert [text for text in blocks if isinstance(text, Caption)] == pictures
+    for text in (
+        "Area | 12 km",
+        "Flag | Since 1950",
+        "Listing 1: a value",
+        "Rain",
+        "Table 1: rain",
+    ):
+        assert text in blocks
+    assert blocks[0] == "Lake" and blocks[-1] == "Text after it."
+
+
 def test_very_deep_text_is_kept():
     assert "The end." in "".join(read("<p>Start</p>" + "<ul><li>" * 3000 + "The end.").blocks)
 
@@ -92,3 +124,13 @@ def test_hostile_pages_take_linear_time(part):
     start = time.perf_counter()
     read("<p>Start</p>" + part * (40_000 // len(part)))
     assert time.perf_counter() - start < 40  # Intel Macs on GitHub can be slow
+
+
+@pytest.mark.parametrize(
+    "part",
+    ["<figcaption>a</figcaption>", "<figure><figcaption>a", "<tr><td class=thumbcaption>a"],
+)
+def test_many_captions_take_linear_time(part):
+    start = time.perf_counter()
+    read("<p>Start</p><figure><table>" + part * (60_000 // len(part)))
+    assert time.perf_counter() - start < 40

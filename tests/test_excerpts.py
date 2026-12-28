@@ -3,6 +3,7 @@
 import pytest
 
 from eye.compact import CUT, FLOOR, rank, render, sentences, shorter, tokens
+from eye.html import Caption
 from eye.read import Document
 
 FILLER = [f"Paragraph {i} describes gardens, music and the weather of spring." for i in range(60)]
@@ -91,6 +92,24 @@ def test_the_first_definition_counts_most():
     table = [f"Row {i} | {i * 7}" for i in range(80)]
     rows = rank([*table, "The volcano - a photo", answer, *later], "what is a volcano")[0]
     assert answer in [text for _, _, text in rows[:2]]
+
+
+def test_a_caption_stands_behind_the_text():
+    caption = Caption("Hypnosis is shown to students in Paris")
+    text = ["Hypnosis is a state of focused attention.", "Some doctors use hypnosis against pain."]
+    blocks = [caption, *FILLER[:9], text[1], *FILLER[9:], text[0]]
+    rows, hits = rank(blocks, "what is hypnosis")
+    assert [piece for _, _, piece in rows[:3]] == [*text, caption] and len(hits) == 3
+    # It is no heading, so the paragraph below it does not follow.
+    found = render([Document("T", "u", "text", [caption, *FILLER])], "hypnosis", 200).text
+    assert caption in found and FILLER[0] not in found
+    # The text next to a match explains it, a caption between them does not.
+    found = render(
+        [Document("T", "u", "text", [*FILLER, "Hypnosis:", Caption("Paris"), "A nap."])],
+        "hypnosis",
+        99,
+    )
+    assert "A nap." in found.text and "Paris" not in found.text
 
 
 def test_question_words_are_not_the_subject():
