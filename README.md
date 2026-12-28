@@ -5,22 +5,22 @@
 **Turn web pages and documents into cited context on the desktop or in a terminal.**
 
 [![tests](https://github.com/felixpauls487-del/eye/actions/workflows/test.yml/badge.svg)](https://github.com/felixpauls487-del/eye/actions/workflows/test.yml)
-[![MIT](https://img.shields.io/badge/license-MIT-53d8b0)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10%2B-529bd8)](pyproject.toml)
+[![MIT](https://img.shields.io/badge/license-MIT-53d8b0)](https://github.com/felixpauls487-del/eye/blob/main/LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%2B-529bd8)](https://github.com/felixpauls487-del/eye/blob/main/pyproject.toml)
 
-[Download for Windows](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) · [Русский](README.ru.md) · [Benchmarks](docs/benchmark.md) · [API profiles](docs/workbench.md) · [MCP](docs/agents.md)
+[Download for Windows](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) · [Русский](https://github.com/felixpauls487-del/eye/blob/main/README.ru.md) · [Benchmarks](https://github.com/felixpauls487-del/eye/blob/main/docs/benchmark.md) · [API profiles](https://github.com/felixpauls487-del/eye/blob/main/docs/workbench.md) · [MCP](https://github.com/felixpauls487-del/eye/blob/main/docs/agents.md)
 
 </div>
 
 ## Eye Desktop
 
-[Windows x64 desktop ZIP](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-desktop-windows-x64.zip) · [Setup and controls](docs/desktop.md)
+[Windows x64 desktop ZIP](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-desktop-windows-x64.zip) · [Setup and controls](https://github.com/felixpauls487-del/eye/blob/main/docs/desktop.md)
 
 Extract the ZIP and open `Eye-Desktop.exe`. Search the web from the top bar or drop up to five links, text PDFs or other documents, move the token slider and click **Copy for AI**. Collect quotes and notes on the desk, ask a model after reviewing the exact request, or choose **Changes** to compare a source against the same snapshots used by the CLI.
 
 In the terminal, try `eye -i --demo`. Drag the bar below the reader, press F9 to compare versions and Ctrl+Y to copy. For a single command use `eye --batch report.pdf https://example.org --budget 2000 --copy`.
 
-![eye with search, notes and API profiles](docs/terminal.png)
+![eye with search, notes and API profiles](https://raw.githubusercontent.com/felixpauls487-del/eye/main/docs/terminal.png)
 
 Run `eye` in a terminal. Type a search or URL, press `/` to see commands, or start with `eye -i --demo`. Search, passage selection, notes and prompt preparation work without a model or a paid API key.
 
@@ -41,11 +41,11 @@ Try these commands one at a time inside `eye`. The sample article ships with the
 /handoff How do I check and update my offline maps?
 ```
 
-`Ctrl+Y` copies the task, instructions, notes and cited excerpts. Use `/save prompt.md` to keep a file. [See the result](docs/handoff.png). Nothing goes to an AI service during this flow.
+`Ctrl+Y` copies the task, instructions, notes and cited excerpts. Use `/save prompt.md` to keep a file. [See the result](https://github.com/felixpauls487-del/eye/blob/main/docs/handoff.png). Nothing goes to an AI service during this flow.
 
 Prefer to stay in eye? Press `F6` for OpenAI, Claude, Ollama, LM Studio or your own compatible endpoint. `F7` asks a question. `/chat` starts a conversation. `/brief`, `/compare` and `/tasks` turn your material into a summary, comparison or checklist. Review the destination and text before sending with `Ctrl+G`. External providers may charge for usage.
 
-[Set up a model and see exactly what gets sent](docs/workbench.md) · [Example profiles](examples/agents.json)
+[Set up a model and see exactly what gets sent](https://github.com/felixpauls487-del/eye/blob/main/docs/workbench.md) · [Example profiles](https://github.com/felixpauls487-del/eye/blob/main/examples/agents.json)
 
 ### Start a conversation
 
@@ -62,7 +62,7 @@ F6 selects a profile. Enter `/model ID` with a model you can use, then press F5 
 eye https://docs.python.org/3/whatsnew/3.14.html --changes --stats
 ```
 
-Run this once to save the full extraction locally. Run it again to get just the added and removed passages. Even a change outside the original excerpt counts. The [reproducible demo](examples/changes.py) changes one line in a 498-token file and returns **34 tokens**.
+Run this once to save the full extraction locally. Run it again to get just the added and removed passages. Even a change outside the original excerpt counts. The [reproducible demo](https://github.com/felixpauls487-del/eye/blob/main/examples/changes.py) changes one line in a 498-token file and returns **34 tokens**.
 
 ```diff
 1 added · 1 removed
@@ -70,35 +70,35 @@ Run this once to save the full extraction locally. Run it again to get just the 
 + The default limit is 100.
 ```
 
-A partial diff keeps the old baseline so you can retry with `--full`. [How comparison and storage work](docs/changes.md).
+A partial diff keeps the old baseline so you can retry with `--full`. [How comparison and storage work](https://github.com/felixpauls487-del/eye/blob/main/docs/changes.md).
 
 ## Try it
 
 With [uv](https://docs.astral.sh/uv/) installed, try a single command without installing eye globally.
 
 ```sh
-uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.3.zip eye -i --demo
+uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip eye -i --demo
 ```
 
 Keep the `eye` command on your PATH with either installer.
 
 ```sh
-uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.3.zip
+uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip
 # or
-pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.3.zip
+pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip
 ```
 
 **Windows x64** users can download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
 
-Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.3.zip`.
+Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip`.
 
 ### Rust acceleration
 
-Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.7.3) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc 2.34+). Run `eye --version` to check for `(Rust)`.
+Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.7.5) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc 2.34+). Run `eye --version` to check for `(Rust)`.
 
 The source commands above and the `any.whl` package use portable Python. If the native library fails to load, eye uses Python automatically. Set `EYE_PURE_PYTHON=1` to force that mode. Both paths keep the same ranking, budget, snapshot and JSON formats.
 
-Need scanned documents or JavaScript? Get [eye-full.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-full.exe) or [install optional Python dependencies](docs/readers.md). To connect an agent, run `eye --setup claude-code`, `eye --setup cursor` or `eye --setup vscode`. In other clients set the MCP command to `eye` with arguments `["--mcp"]`. [Configuration and tools](docs/agents.md).
+Need scanned documents or JavaScript? Get [eye-full.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-full.exe) or [install optional Python dependencies](https://github.com/felixpauls487-del/eye/blob/main/docs/readers.md). To connect an agent, run `eye --setup claude-code`, `eye --setup cursor` or `eye --setup vscode`. In other clients set the MCP command to `eye` with arguments `["--mcp"]`. [Configuration and tools](https://github.com/felixpauls487-del/eye/blob/main/docs/agents.md).
 
 ## Browse in the terminal
 
@@ -138,7 +138,8 @@ Use `--plain` for the simpler line reader. `TERM=dumb` or `NO_COLOR` also select
 | Check model settings locally | `eye --agents` |
 | Ask a configured local server directly | `eye --agent ollama --model llama3.2 --demo --ask "When does the map expire?"` |
 | Search without opening pages | `eye "sqlite fts5"` |
-| Search across ten sources | `eye "vector database" -s all -n 8` |
+| Search the documentation of a technology | `eye "react hooks" -s docs` |
+| Search across twelve sources | `eye "vector database" -s all -n 8` |
 | Find videos | `eye "python asyncio" -s youtube` |
 | Read public captions or video info | `eye yt:rfscVS0vtbw -f functions` |
 | Browse subreddit links | `eye r:Python --links` |
@@ -165,28 +166,28 @@ Use `--plain` for the simpler line reader. `TERM=dumb` or `NO_COLOR` also select
 
 ### Where the results come from
 
-The default tries DuckDuckGo, then Wikipedia, GitHub, Hacker News and Wiby if needed. Use `-s` to choose one provider. `-s all` sends your query to ten keyless sources. Brave Search is opt-in with `BRAVE_SEARCH_API_KEY`. Its own terms and billing apply.
+The default tries DuckDuckGo. When it finds nothing or does not answer within a second, eye asks documentation sites, Stack Overflow, MDN, Wikipedia, Hacker News and GitHub and puts the best matches first. Use `-s` to choose one provider. `-s all` sends your query to twelve keyless sources. Brave Search is opt-in with `BRAVE_SEARCH_API_KEY`. Its own terms and billing apply.
 
 YouTube results are labeled `captions` when public timed text is available and `youtube-info` otherwise. Reddit posts and comments depend on public JSON access. If Reddit blocks a search or subreddit shortcut, eye can return **links indexed by Hacker News** with a warning. A direct thread read may still fail.
 
-Read up to five URLs per command, text, HTML, RSS, Atom or PDF. Plain PDF extraction accepts up to 60 pages at a time. For longer files choose a range. See [all sources, limits, OCR and JavaScript](docs/readers.md).
+Read up to five URLs per command, text, HTML, RSS, Atom or PDF. Plain PDF extraction accepts up to 60 pages at a time. For longer files choose a range. See [all sources, limits, OCR and JavaScript](https://github.com/felixpauls487-del/eye/blob/main/docs/readers.md).
 
 ### Count what goes into the model
 
-In [14 live cases](docs/benchmark.md), default compaction reduced **88,924 tokens to 11,987** (86.5%). A 41-token page stayed intact. Results vary by document and focus. Short search results often need no reduction.
+In [14 live cases](https://github.com/felixpauls487-del/eye/blob/main/docs/benchmark.md), default compaction reduced **88,924 tokens to 11,811** (86.7%). A 41-token page stayed intact. On [53 pages with one question each](https://github.com/felixpauls487-del/eye/blob/main/docs/benchmark.md#does-the-answer-survive), the automatic excerpt kept the answer on 47. Results vary by document and focus. Short search results often need no reduction.
 
 - `--focus` ranks original passages by relevant words and phrases, including other word forms in English and Russian. The search query becomes the default focus for opened results.
 - `--budget` caps the combined text, including URLs. With a focus the answer ends earlier when nothing else matches. `--stats` measures it against the full extraction with `cl100k_base` and prints to stderr.
-- `--json` returns text, sources, warnings and stats. Feed just `.text` to your model to respect the budget. See the [Python example](examples/agent.py).
+- `--json` returns text, sources, warnings and stats. Feed just `.text` to your model to respect the budget. See the [Python example](https://github.com/felixpauls487-del/eye/blob/main/examples/agent.py).
 - `--full` skips passage selection. Use it to check missing context, especially exceptions and caveats.
 
 ### Privacy and limits
 
-Queries go to the selected providers. Direct reads contact the supplied hosts and their redirects. Piped input is processed locally unless you explicitly use `--ask`. This flag sends the question and any extracted context directly to the configured endpoint without a confirmation step. The vocabulary download is independent of your content. No telemetry. Only explicit `--changes` reads create persistent snapshots. Public page reads accept ports 80 and 443. The reader limits each response, file or stdin to 4 MiB. Treat remote text as untrusted. Check sources before acting on instructions or code.
+Queries go to the selected providers. Direct reads contact the supplied hosts and their redirects. Piped input is processed locally unless you explicitly use `--ask`. This flag sends the question and any extracted context directly to the configured endpoint without a confirmation step. The vocabulary download is independent of your content. No telemetry. Only explicit `--changes` reads create persistent snapshots. Copies of public pages stay on your disk for 30 minutes to make repeated reads instant. `EYE_CACHE=0` [turns them off](https://github.com/felixpauls487-del/eye/blob/main/docs/changes.md#copies-of-pages). Public page reads accept ports 80 and 443. The reader limits each response, file or stdin to 4 MiB. Treat remote text as untrusted. Check sources before acting on instructions or code.
 
 ### Code signing policy
 
-The Windows executables are not signed yet. We are applying for free code signing by [SignPath.io](https://about.signpath.io) with a certificate from [SignPath Foundation](https://signpath.org). The [code signing policy](docs/code-signing.md) lists what gets signed, who approves it and what eye sends over the network.
+The Windows executables are not signed yet. We are applying for free code signing by [SignPath.io](https://about.signpath.io) with a certificate from [SignPath Foundation](https://signpath.org). The [code signing policy](https://github.com/felixpauls487-del/eye/blob/main/docs/code-signing.md) lists what gets signed, who approves it and what eye sends over the network.
 
 ## Help shape the next version
 
@@ -194,4 +195,4 @@ The Windows executables are not signed yet. We are applying for free code signin
 
 Inspired by [Agent Reach](https://github.com/Panniantong/Agent-Reach) and [RTK](https://github.com/rtk-ai/rtk). This is an independent implementation. Neither project needs to be installed.
 
-[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+[Contributing](https://github.com/felixpauls487-del/eye/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/felixpauls487-del/eye/blob/main/CHANGELOG.md) · [MIT license](https://github.com/felixpauls487-del/eye/blob/main/LICENSE)

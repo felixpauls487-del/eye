@@ -57,6 +57,8 @@ SECTIONS = (
 # The full descriptions from the terminal menu stay in the list as tooltips.
 PROVIDER_NAMES = {
     "auto": ("Auto", "Авто"),
+    "docs": ("Documentation", "Документация"),
+    "mdn": ("MDN", "MDN"),
     "github": ("GitHub", "GitHub"),
     "papers": ("Crossref", "Crossref"),
     "news": ("Bing News", "Новости Bing"),
