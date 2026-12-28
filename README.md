@@ -2,27 +2,83 @@
 
 # eye
 
-**Turn web pages and documents into cited context on the desktop or in a terminal.**
+**Give your AI the part of a web page that matters, not the whole page.**
+
+Paste a link, get a short version with its source, copy it into ChatGPT or Claude.<br>
+In [our tests](https://github.com/felixpauls487-del/eye/blob/main/docs/benchmark.md) web pages took about 87% fewer tokens. Free, open source, no account.
+
+**[Download for Windows](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-desktop-windows-x64.zip)** · [Mac and Linux](#install) · [Claude Code, Cursor, VS Code](#connect-your-ai) · [Русский](https://github.com/felixpauls487-del/eye/blob/main/README.ru.md)
+
+![Paste a link, eye shortens the article from 12,056 to 1,962 tokens, copy it for your AI](https://raw.githubusercontent.com/felixpauls487-del/eye/main/docs/start.gif)
 
 [![tests](https://github.com/felixpauls487-del/eye/actions/workflows/test.yml/badge.svg)](https://github.com/felixpauls487-del/eye/actions/workflows/test.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-53d8b0)](https://github.com/felixpauls487-del/eye/blob/main/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-529bd8)](https://github.com/felixpauls487-del/eye/blob/main/pyproject.toml)
 
-[Download for Windows](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) · [Русский](https://github.com/felixpauls487-del/eye/blob/main/README.ru.md) · [Benchmarks](https://github.com/felixpauls487-del/eye/blob/main/docs/benchmark.md) · [API profiles](https://github.com/felixpauls487-del/eye/blob/main/docs/workbench.md) · [MCP](https://github.com/felixpauls487-del/eye/blob/main/docs/agents.md)
-
 </div>
+
+## Why
+
+An AI has to read everything you give it, and you pay for that with tokens and limits. Most of a page is not about your question.
+
+| Page | Whole text | With eye, for one topic |
+| --- | ---: | ---: |
+| Python asyncio documentation | 10,626 tokens | **1,168** |
+| Wikipedia article in Russian | 13,751 tokens | **1,183** |
+| Rust Book chapter | 3,140 tokens | **768** |
+| A page that is already short | 41 tokens | 41 |
+
+- **Nothing is rewritten.** eye picks original passages and keeps the link, so you can check them.
+- **It can miss something.** On 53 pages with one question each, the short version kept the answer on 47. **Everything** gives you the whole text.
+- **It reads more than web pages:** PDFs, GitHub code, Stack Overflow, documentation sites and public YouTube captions.
+
+[All numbers and how we measured them](https://github.com/felixpauls487-del/eye/blob/main/docs/benchmark.md)
+
+## Install
+
+**Windows.** [Download the ZIP](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-desktop-windows-x64.zip), extract all of it and open `Eye-Desktop.exe`. The first start can take a little longer. eye is not signed yet, so Windows may warn you.
+
+If Windows blocks it completely, run eye through [Python](https://www.python.org/downloads/) 3.10+ instead:
+
+```sh
+py -m pip install "eye-web-cli[desktop]"
+py -m eye --desktop
+```
+
+**Mac and Linux.** Install [uv](https://docs.astral.sh/uv/), then run:
+
+```sh
+uv tool install "eye-web-cli[desktop]"
+eye-desktop
+```
+
+### Connect your AI
+
+Claude Code, Cursor and VS Code can search and read with eye by themselves, through MCP. In the window choose **Connect eye to my AI**, or run:
+
+```sh
+uv tool install eye-web-cli
+eye --setup claude-code
+```
+
+Use `cursor` or `vscode` instead of `claude-code` for the others. Start a new session and ask for something like `Use eye to read https://react.dev/learn`. [Other programs and all tools](https://github.com/felixpauls487-del/eye/blob/main/docs/agents.md)
+
+### Only the terminal
+
+```sh
+uv tool install eye-web-cli
+eye https://docs.python.org/3/library/json.html -f sort_keys
+```
 
 ## Eye Desktop
 
-[Windows x64 desktop ZIP](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-desktop-windows-x64.zip) · [Setup and controls](https://github.com/felixpauls487-del/eye/blob/main/docs/desktop.md)
+Choose what you want to do: find an answer, shorten a page or file, or connect eye to your AI. Say how much text your AI should get and click **Copy for AI**.
 
-Extract the ZIP, open `Eye-Desktop.exe` and choose what you want to do: find an answer, shorten a page or file, or connect eye to your AI. Say how much text your AI should get, click **Copy for AI** and paste it into ChatGPT, Claude or another chat. No account, key or knowledge of tokens needed.
+You can also drop up to five links, text PDFs or other documents into the window, collect quotes and notes on the desk, ask a model after reviewing the exact request, or choose **Changes** to compare a source against the same snapshots used by the CLI. The view for experts in Settings has the exact token budget. [Setup and controls](https://github.com/felixpauls487-del/eye/blob/main/docs/desktop.md)
 
-![The start page of Eye Desktop with three buttons](https://raw.githubusercontent.com/felixpauls487-del/eye/main/docs/desktop.png)
+## In the terminal
 
-You can also drop up to five links, text PDFs or other documents into the window, collect quotes and notes on the desk, ask a model after reviewing the exact request, or choose **Changes** to compare a source against the same snapshots used by the CLI. The view for experts in Settings has the exact token budget.
-
-In the terminal, try `eye -i --demo`. Drag the bar below the reader, press F9 to compare versions and Ctrl+Y to copy. For a single command use `eye --batch report.pdf https://example.org --budget 2000 --copy`.
+Try `eye -i --demo`. Drag the bar below the reader, press F9 to compare versions and Ctrl+Y to copy. For a single command use `eye --batch report.pdf https://example.org --budget 2000 --copy`.
 
 ![eye with search, notes and API profiles](https://raw.githubusercontent.com/felixpauls487-del/eye/main/docs/terminal.png)
 
@@ -76,7 +132,7 @@ Run this once to save the full extraction locally. Run it again to get just the 
 
 A partial diff keeps the old baseline so you can retry with `--full`. [How comparison and storage work](https://github.com/felixpauls487-del/eye/blob/main/docs/changes.md).
 
-## Try it
+## More ways to install
 
 With [uv](https://docs.astral.sh/uv/) installed, try a single command without installing eye globally.
 
@@ -92,7 +148,7 @@ uv tool install eye-web-cli
 pipx install eye-web-cli
 ```
 
-**Windows x64** users can download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
+For the terminal on **Windows x64** you can also download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
 
 Upgrading an existing uv installation? Use `uv tool install --reinstall eye-web-cli`. To install the source code instead of the package from [PyPI](https://pypi.org/project/eye-web-cli/), replace the name with `https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.8.0.zip`.
 
