@@ -16,7 +16,11 @@
 
 [Windows x64 desktop ZIP](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-desktop-windows-x64.zip) · [Setup and controls](https://github.com/felixpauls487-del/eye/blob/main/docs/desktop.md)
 
-Extract the ZIP and open `Eye-Desktop.exe`. Search the web from the top bar or drop up to five links, text PDFs or other documents, move the token slider and click **Copy for AI**. Collect quotes and notes on the desk, ask a model after reviewing the exact request, or choose **Changes** to compare a source against the same snapshots used by the CLI.
+Extract the ZIP, open `Eye-Desktop.exe` and choose what you want to do: find an answer, shorten a page or file, or connect eye to your AI. Say how much text your AI should get, click **Copy for AI** and paste it into ChatGPT, Claude or another chat. No account, key or knowledge of tokens needed.
+
+![The start page of Eye Desktop with three buttons](https://raw.githubusercontent.com/felixpauls487-del/eye/main/docs/desktop.png)
+
+You can also drop up to five links, text PDFs or other documents into the window, collect quotes and notes on the desk, ask a model after reviewing the exact request, or choose **Changes** to compare a source against the same snapshots used by the CLI. The view for experts in Settings has the exact token budget.
 
 In the terminal, try `eye -i --demo`. Drag the bar below the reader, press F9 to compare versions and Ctrl+Y to copy. For a single command use `eye --batch report.pdf https://example.org --budget 2000 --copy`.
 
@@ -90,7 +94,7 @@ pipx install eye-web-cli
 
 **Windows x64** users can download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
 
-Upgrading an existing uv installation? Use `uv tool install --reinstall eye-web-cli`. To install the source code instead of the package from [PyPI](https://pypi.org/project/eye-web-cli/), replace the name with `https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.7.zip`.
+Upgrading an existing uv installation? Use `uv tool install --reinstall eye-web-cli`. To install the source code instead of the package from [PyPI](https://pypi.org/project/eye-web-cli/), replace the name with `https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.8.0.zip`.
 
 ### Rust acceleration
 
@@ -158,6 +162,7 @@ Use `--plain` for the simpler line reader. `TERM=dumb` or `NO_COLOR` also select
 | Look up a term in the docs | `eye https://docs.python.org/3/library/json.html -f sort_keys --stats` |
 | Find a page of a documentation site | `eye docs:react.dev useEffect cleanup` |
 | Connect eye to Cursor | `eye --setup cursor` |
+| Search the whole web when DuckDuckGo has no answer | `eye --keenable on` |
 | Check an Atom feed | `eye https://github.com/rtk-ai/rtk/releases.atom -b 350` |
 | Find projects on GitHub | `eye "embedded database" -s github -n 3` |
 | Read Hacker News links | `eye "SQLite" -s hn --open 2 --json` |
@@ -166,7 +171,7 @@ Use `--plain` for the simpler line reader. `TERM=dumb` or `NO_COLOR` also select
 
 ### Where the results come from
 
-The default tries DuckDuckGo. When it finds nothing or does not answer within a second, eye asks documentation sites, Stack Overflow, MDN, Wikipedia, Hacker News and GitHub and puts the best matches first. Use `-s` to choose one provider. `-s all` sends your query to twelve keyless sources. Brave Search is opt-in with `BRAVE_SEARCH_API_KEY`. Its own terms and billing apply.
+The default tries DuckDuckGo. When it finds nothing or does not answer within a second, eye asks documentation sites, Stack Overflow, MDN, Wikipedia, Hacker News and GitHub and puts the best matches first. These sources know programming and facts, but few everyday things. For the rest, `eye --keenable on` lets eye ask [Keenable](https://github.com/felixpauls487-del/eye/blob/main/docs/readers.md#the-whole-web-without-duckduckgo) in these cases. It shows what the service receives and asks you first. Use `-s` to choose one provider. `-s all` sends your query to twelve keyless sources. Brave Search is opt-in with `BRAVE_SEARCH_API_KEY`. Its own terms and billing apply.
 
 YouTube results are labeled `captions` when public timed text is available and `youtube-info` otherwise. Reddit posts and comments depend on public JSON access. If Reddit blocks a search or subreddit shortcut, eye can return **links indexed by Hacker News** with a warning. A direct thread read may still fail.
 
@@ -183,7 +188,7 @@ In [14 live cases](https://github.com/felixpauls487-del/eye/blob/main/docs/bench
 
 ### Privacy and limits
 
-Queries go to the selected providers. Direct reads contact the supplied hosts and their redirects. Piped input is processed locally unless you explicitly use `--ask`. This flag sends the question and any extracted context directly to the configured endpoint without a confirmation step. The vocabulary download is independent of your content. No telemetry. Only explicit `--changes` reads create persistent snapshots. Copies of public pages stay on your disk for 30 minutes to make repeated reads instant. `EYE_CACHE=0` [turns them off](https://github.com/felixpauls487-del/eye/blob/main/docs/changes.md#copies-of-pages). Public page reads accept ports 80 and 443. The reader limits each response, file or stdin to 4 MiB. Treat remote text as untrusted. Check sources before acting on instructions or code.
+Queries go to the selected providers. Keenable gets them only after you have turned it on, keeps them with your IP address and may use them to train its products. Direct reads contact the supplied hosts and their redirects. Piped input is processed locally unless you explicitly use `--ask`. This flag sends the question and any extracted context directly to the configured endpoint without a confirmation step. The vocabulary download is independent of your content. No telemetry. The total of saved tokens stays on your computer and holds only numbers. Only explicit `--changes` reads create persistent snapshots. Copies of public pages stay on your disk for 30 minutes to make repeated reads instant. `EYE_CACHE=0` [turns them off](https://github.com/felixpauls487-del/eye/blob/main/docs/changes.md#copies-of-pages). Public page reads accept ports 80 and 443. The reader limits each response, file or stdin to 4 MiB. Treat remote text as untrusted. Check sources before acting on instructions or code.
 
 ### Code signing policy
 

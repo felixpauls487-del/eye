@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.8.0 • 2026-12-28
+
+This version is for people who do not know words such as "token" or "MCP".
+
+Added
+
+- Start Eye Desktop with three buttons: find an answer, shorten a page or file, or connect eye to your AI.
+- Choose how much text your AI gets in words: short, medium, detailed or everything. The exact token budget and the short addresses are in the view for experts, which you can turn on in Settings.
+- See where to paste after **Copy for AI**.
+- Search the whole web with Keenable when DuckDuckGo finds nothing, is unavailable or takes longer than a second. It is off until you turn it on with `eye --keenable on`, with `/keenable` in the terminal reader or in the desktop settings. eye shows first what the service receives: your query and your IP address, which it keeps and may use to train its products.
+- See how many tokens eye has saved your AI in total. The count stays on your computer and holds no addresses, queries or texts.
+- Watch the eye wake up while the desktop loads, with a soft sound if you turn sounds on. A click skips it.
+
+Changed
+
+- Say in plain words why a page did not open and what to do, in English and Russian. Before, it was "Could not read example.org (gaierror)". The part "returned HTTP 404" stays the same for scripts.
+- Give one sentence when there is no internet connection or nothing was found, instead of an error for each source.
+- Drop search results that share only a word such as "choose" or "best" with the query, and ask Wikipedia for the topic itself.
+
+Eye Desktop opens in the simple view for everyone. If you used the token slider, choose **For experts** under **View** in Settings once.
+
 ## 0.7.7 • 2026-12-28
 
 Changed
