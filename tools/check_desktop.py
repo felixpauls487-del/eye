@@ -498,11 +498,14 @@ def check_sounds(app, window):
         assert window.sounds.on and window.saved()["sounds"] is True
         assert len(played) == 1
         assert click(window.nav["search"]) == 1 and window.page == "search"
+        for action in (QTest.mousePress, QTest.mouseRelease, QTest.mouseDClick, QTest.mouseRelease):
+            action(window.nav["search"], Qt.MouseButton.LeftButton)
+        assert len(played) == 4  # Two quick clicks
         window.nav["ai"].setEnabled(False)
         assert click(window.nav["ai"]) == 0
         window.nav["ai"].setEnabled(True)
         window.nav["ai"].click()  # A shortcut or the keyboard stays silent.
-        assert len(played) == 2
+        assert len(played) == 4
         page.sounds.buttons[False].click()
         assert not window.saved()["sounds"] and click(window.nav["search"]) == 0
     finally:

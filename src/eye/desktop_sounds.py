@@ -125,7 +125,8 @@ class Sounds(QObject):
 
     def eventFilter(self, obj, event):
         if (
-            event.type() == QEvent.Type.MouseButtonPress
+            # The second of two quick clicks arrives as a double click.
+            event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
             and event.button() == Qt.MouseButton.LeftButton
             and self.clickable(obj, event)
         ):
