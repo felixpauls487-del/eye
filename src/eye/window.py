@@ -474,6 +474,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
     def set_sounds(self, on):
         self.sounds.turn(on)
         self.remember(sounds=on)
+        self.pages["settings"].sync()
         if on:
             self.sounds.click()
 

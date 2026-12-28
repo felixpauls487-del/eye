@@ -496,6 +496,7 @@ def check_sounds(app, window):
         assert not window.sounds.on and click(window.nav["desk"]) == 0
         page.sounds.buttons[True].click()
         assert window.sounds.on and window.saved()["sounds"] is True
+        assert page.sounds.buttons[True].isChecked(), "the switch must show its new state"
         assert len(played) == 1
         assert click(window.nav["search"]) == 1 and window.page == "search"
         for action in (QTest.mousePress, QTest.mouseRelease, QTest.mouseDClick, QTest.mouseRelease):
@@ -507,7 +508,8 @@ def check_sounds(app, window):
         window.nav["ai"].click()  # A shortcut or the keyboard stays silent.
         assert len(played) == 4
         page.sounds.buttons[False].click()
-        assert not window.saved()["sounds"] and click(window.nav["search"]) == 0
+        assert not window.saved()["sounds"] and page.sounds.buttons[False].isChecked()
+        assert click(window.nav["search"]) == 0
     finally:
         window.sounds.speaker, desktop_sounds.Sounds.available = speaker, available
 
