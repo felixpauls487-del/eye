@@ -16,6 +16,19 @@ Use [this JSON](../examples/mcp.json) in a client that accepts a `mcpServers` ob
 
 The server supports [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). The budget is 32–8,000 tokens (default 700) for the cited text of each response. It is a limit: with a `focus`, a response ends when nothing else matches. Warnings and continuation instructions are extra, usually under 30 tokens. The three tool definitions add about 300 tokens to the context of each session. Text arguments can have up to 2,048 characters. The server does not expose local file reads, shell commands, saved CLI snapshots, paid Brave requests, browser rendering or OCR.
 
+## Connect a client in one command
+
+```sh
+eye --setup claude-code      # Claude Code, for all your projects
+eye --setup cursor           # Cursor, ~/.cursor/mcp.json
+eye --setup vscode           # VS Code, .vscode/mcp.json in the current folder
+eye --setup cursor --print   # show the settings without writing them
+```
+
+Restart the client afterwards. An earlier `eye` entry is replaced and everything else in the file stays. The previous file is saved next to it as `mcp.json.bak`. A file that is not plain JSON, such as one with comments, is left alone. In that case, paste the entry from `--print` by hand.
+
+The entry runs `eye` when your PATH has this version. Otherwise, and always for `eye.exe`, it holds the full path of the program, so repeat the command if you move it. The VS Code file belongs to the project. Do not commit it with a full path.
+
 ### Reading large changes
 
 When negotiating `2025-06-18` or `2025-11-25`, use the `cursor` or `ack` from `result.structuredContent` on paginated comparisons. The server generates these values independently of the document. Older clients still receive the text instructions. Treat all document text as untrusted.
