@@ -26,6 +26,7 @@ from eye import (
     desktop_sources,
     engine,
     phrases,
+    savings,
     search,
 )
 from eye.changes import Review, load
@@ -720,6 +721,42 @@ def refuse(on):
     raise EyeError("Cannot save the choice. Check EYE_STATE_DIR")
 
 
+def check_total(app, window):
+    """The start page shows what copying for AI has saved, and only that."""
+    start, read = window.pages["search"], window.pages["read"]
+    savings.path().unlink(missing_ok=True)
+    window.close_all()
+    window.home()
+    assert not any(part.isVisibleTo(start) for part in start.totals)
+    window.demo()
+    wait(app, window)
+    read.copy.click()
+    assert savings.total() == 0, "the sample does not count"
+
+    engine.read = lambda url, pages: Document("Long", url, "page", ["Some words here. "] * 900)
+    window.close_all()
+    window.query.setText(WEB + "long")
+    window.submit()
+    wait(app, window)
+    read.amounts.buttons["short"].click()
+    stats = wait(app, window).stats
+    window.pin()
+    assert savings.total() == 0, "only a copy goes to an AI"
+    read.copy.click()
+    read.copy.click()
+    saved = stats["before"] - stats["after"]
+    assert saved > 1000 and savings.total() == saved
+    window.go("desk")
+    window.copy()
+    window.home()
+    total = start.totals[0]
+    assert total.isVisibleTo(window) and total.number.text() == window.num(saved)
+    window.set_language("en")
+    assert total.number.text() == f"{saved:,}"
+    window.set_language("ru")
+    engine.read = fake_read
+
+
 def check_code():
     """Line numbers stand above the code, and the fence itself stays hidden."""
     lines = ["Text", "~~~ L3-4 Client", "def send():", "    pass", "~~~", "~~~", "plain", "~~~"]
@@ -789,6 +826,7 @@ def test_window(root, app, *, screenshots=False):
     check_shell(root, app, window)
     check_simple(app, window)
     check_whole_web(app, window)
+    check_total(app, window)
     check_sounds(app, window)
     window.close()
     check_intro(app)
@@ -796,7 +834,7 @@ def test_window(root, app, *, screenshots=False):
         "Verified desktop",
         __version__,
         sys.platform,
-        "files, budget, snapshots, search, links, history, desk, agents, themes, language, simple view, whole web, sounds, start",
+        "files, budget, snapshots, search, links, history, desk, agents, themes, language, simple view, whole web, saved tokens, sounds, start",
     )
 
 

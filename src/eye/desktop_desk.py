@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QApplication, QFileDialog
 
+from . import savings
 from .net import EyeError
 from .phrases import explain
 from .shell import Screen
@@ -36,6 +37,9 @@ class DeskActions:
     def copy(self):
         # A reply of a model is copied for a person.
         self.copy_text(self.material(), prompt=self.page != "ai")
+        # The sample is for trying eye out. The desk and lists of results have no full size.
+        if self.page == "read" and self.report and not self.example:
+            savings.add(self.report.stats["before"], self.report.stats["after"])
 
     def copy_text(self, text, prompt=False):
         if not text:

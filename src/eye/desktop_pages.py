@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __version__, _native, cache, clients, search
+from . import __version__, _native, cache, clients, savings, search
 from .changes import Review
 from .desk import TASKS
 from .desktop_connect import CLIENTS
@@ -135,6 +135,7 @@ class SearchPage(QWidget):
         self.stack = QStackedWidget()
         column(self).addWidget(self.stack)
         self.logos = []
+        self.totals = []
         self.simple = self.build_simple()
         self.expert = self.build_expert()
         self.results = self.build_results()
@@ -144,9 +145,38 @@ class SearchPage(QWidget):
         self.stack.addWidget(page)
         box = column(inner, 9, (20, 20, 20, 20))
         box.addStretch(3)
-        self.logos.append(label(box))
+        head = row(box, 12)
+        self.logos.append(label(head))
+        head.addStretch(1)
+        self.totals.append(self.total(head))
         box.addSpacing(8)
         return page, box
+
+    def total(self, line):
+        """Tokens saved so far. Hidden until there are some."""
+        w = self.w
+        part = QWidget()
+        line.addWidget(part, 0, Qt.AlignmentFlag.AlignVCenter)
+        text = column(part, 0)
+        name = label(text, "muted")
+        w.say(name.setText, "Tokens saved", "Сэкономлено токенов")
+        part.number = label(text, "total")
+        for item in (name, part.number):
+            item.setAlignment(Qt.AlignmentFlag.AlignRight)
+        w.say(
+            part.setToolTip,
+            "Counted when a text goes to an AI: copied from eye or read by a connected program. "
+            "The count stays on this computer.",
+            "Считается, когда текст уходит к ИИ: скопирован из eye или прочитан подключённой "
+            "программой. Число хранится только на этом компьютере.",
+        )
+        return part
+
+    def show_total(self):
+        saved = savings.total()
+        for part in self.totals:
+            part.number.setText(self.w.num(saved))
+            part.setVisible(saved > 0)
 
     def build_simple(self):
         w = self.w
@@ -311,6 +341,7 @@ class SearchPage(QWidget):
         w = self.w
         home = self.expert if w.expert else self.simple
         self.stack.setCurrentWidget(home if w.hits is None else self.results)
+        self.show_total()
         self.filter.clear()
         self.list.fill(w.hits.docs if w.hits else [])
         self.title()
@@ -1151,9 +1182,11 @@ class SettingsPage(QWidget):
         self.folder.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         w.say(
             label(box, "muted", True).setText,
-            "Eye keeps accepted snapshots, these settings and copies of pages in this folder. "
+            "Eye keeps accepted snapshots, these settings, the count of saved tokens and copies "
+            "of pages in this folder. "
             "The desk, conversations and API keys stay in memory.",
-            "В этой папке лежат принятые снимки, эти настройки и копии страниц. "
+            "В этой папке лежат принятые снимки, эти настройки, счётчик сэкономленных токенов "
+            "и копии страниц. "
             "Стол, диалоги и ключи API хранятся в памяти.",
         )
         self.copies = QPushButton()

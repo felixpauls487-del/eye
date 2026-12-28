@@ -540,6 +540,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.name_providers()
         self.show_mode()
         self.show_budget()
+        self.pages["search"].show_total()
         self.pages["search"].title()
         self.redraw()
 
@@ -651,6 +652,8 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.page = page
         self.toast.hide()
         self.stack.setCurrentWidget(self.pages[page])
+        if page == "search":
+            self.pages["search"].show_total()
         self.sync()
         {
             "search": self.pages["search"].list if self.hits else self.query,
