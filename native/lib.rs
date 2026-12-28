@@ -10,11 +10,42 @@ fn space(c: char) -> bool {
     c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
 }
 
+// How many characters away a bracket still encloses the end of a sentence.
+const NEAR: usize = 300;
+
+fn cased(c: char) -> bool {
+    c.is_lowercase() || c.is_uppercase()
+}
+
+fn bracket(mut near: impl Iterator<Item = char>) -> Option<char> {
+    near.find(|c| matches!(c, '(' | ')'))
+}
+
+// Whether a sentence ends with the mark before text[end..]. It does not after an
+// abbreviation, an initial or inside brackets. compact.py has the same rules.
+fn ends(text: &str, mark: char, end: usize) -> bool {
+    let next = text[end..].trim_start_matches(space);
+    if next.is_empty() {
+        return true;
+    }
+    if next.starts_with(char::is_lowercase) {
+        return false;
+    }
+    let before = &text[..end - mark.len_utf8()];
+    let mut last = before.chars().rev();
+    if mark == '.' && last.next().is_some_and(cased) && !last.next().is_some_and(cased) {
+        return false;
+    }
+    bracket(before.chars().rev().take(NEAR)) != Some('(')
+        || bracket(next.chars().take(NEAR)) != Some(')')
+}
+
 // The first 600 characters contain either a sentence break or a candidate wrap.
 // Return a byte offset on a character boundary, even for non-BMP characters.
-fn cut(text: &str) -> usize {
+fn cut(text: &str, start: usize) -> usize {
     let mut last_space = None;
-    for (i, (pos, ch)) in text.char_indices().enumerate() {
+    for (i, (pos, ch)) in text[start..].char_indices().enumerate() {
+        let pos = start + pos;
         if i == 600 {
             return last_space.unwrap_or(pos);
         }
@@ -23,7 +54,7 @@ fn cut(text: &str) -> usize {
         }
         if matches!(ch, '.' | '!' | '?' | '。' | '！' | '？') {
             let end = pos + ch.len_utf8();
-            if text[end..].starts_with(space) {
+            if text[end..].starts_with(space) && ends(text, ch, end) {
                 return end;
             }
         }
@@ -31,16 +62,17 @@ fn cut(text: &str) -> usize {
     text.len()
 }
 
-fn segments(mut text: &str, mut output: &mut [u8]) -> Option<usize> {
+fn segments(text: &str, mut output: &mut [u8]) -> Option<usize> {
     if text.contains('\0') {
         return None;
     }
     let capacity = output.len();
-    while !text.is_empty() {
-        let (piece, tail) = text.split_at(cut(text));
-        output.write_all(piece.as_bytes()).ok()?;
-        text = tail.trim_start_matches(space);
-        if !text.is_empty() {
+    let mut start = 0;
+    while start < text.len() {
+        let end = cut(text, start);
+        output.write_all(&text.as_bytes()[start..end]).ok()?;
+        start = text.len() - text[end..].trim_start_matches(space).len();
+        if start < text.len() {
             output.write_all(&[0]).ok()?;
         }
     }
@@ -156,6 +188,24 @@ mod tests {
         let n = segments(&text, &mut buf).unwrap();
         let expected = format!("{}\0😀。\0終！\0Next", "я".repeat(600));
         assert_eq!(&buf[..n], expected.as_bytes());
+    }
+
+    #[test]
+    fn keep_abbreviations_initials_and_brackets_whole() {
+        let mut buf = vec![0; 200];
+        for (text, expected) in [
+            ("It ends. Next", "It ends.\0Next"),
+            ("А. С. Пушкин. Поэт", "А. С. Пушкин.\0Поэт"),
+            (
+                "Свет (от др.-греч. φῶς) есть. Да",
+                "Свет (от др.-греч. φῶς) есть.\0Да",
+            ),
+            ("X (нем. Wort. Zwei) is. Y", "X (нем. Wort. Zwei) is.\0Y"),
+            ("a) One. b) Two. C) Three", "a) One. b) Two.\0C) Three"),
+        ] {
+            let n = segments(text, &mut buf).unwrap();
+            assert_eq!(str::from_utf8(&buf[..n]).unwrap(), expected);
+        }
     }
 
     #[test]
