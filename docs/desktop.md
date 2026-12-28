@@ -17,7 +17,9 @@ The narrow menu on the left switches between five sections. The bar at the top w
 
 **Search.** Type a query and pick a provider next to it, or leave **Auto**. Press Space to mark up to five results and Enter to open them. A page that fails to open keeps its search snippet. **Links** on the reading page lists the outgoing links in the same view. Back and Forward (Alt+Left, Alt+Right) return to the last ten screens without another request.
 
-**Read.** Paste links, `gh:owner/repo`, `yt:VIDEO_ID`, `r:Python` or a file path into the top bar, press Ctrl+O, or drop files anywhere in the window. Up to five sources stay open, each up to 4 MiB. Results opened from a search replace them, everything else is added.
+**Documentation.** Type `docs:` and pick a site from the list, then add your words, such as `docs:react.dev hooks`. Eye finds the matching pages in the site's own [list](readers.md#documentation-sites) and shows them like search results. Any site with an `llms.txt` works, not only those in the list. Without words you get all its pages.
+
+**Read.** Paste links, `gh:owner/repo`, `yt:VIDEO_ID`, `r:Python`, `pypi:httpx`, `npm:zod`, `crate:serde` or a file path into the top bar, press Ctrl+O, or drop files anywhere in the window. Up to five sources stay open, each up to 4 MiB. Results opened from a search replace them, everything else is added.
 
 - Drag the budget slider, type a number or choose **Auto**, 2k, 4k, 8k or **Full**. The count includes source labels. Very small budgets can omit entire sources. Check the warning before copying. First use of token counting downloads the vocabulary.
 - Type a focus phrase to rank passages by topic. Ctrl+F finds exact text in what is shown.
@@ -31,9 +33,11 @@ The narrow menu on the left switches between five sections. The bar at the top w
 
 **Settings.** Choose a dark or light theme, the language and the number of search results. Eye remembers them in `desktop.json` next to the snapshots.
 
+**Connect to AI programs**, also in Settings, lets Claude Code, Cursor or VS Code search and read pages with eye themselves. Other settings of the program stay, and the previous file is saved as `mcp.json.bak`. For any other program copy the entry and paste it into its MCP settings. In the Windows ZIP the entry starts `Eye-Desktop.exe --mcp`, which opens no window. Connect again after moving the folder. [What the tools can do](agents.md).
+
 Press Ctrl+K for a list of all commands. It also understands the terminal names, such as `/links` or `/source wiki`.
 
-Changes are checked on demand. Only snapshots you accept persist. The CLI and desktop use the same [snapshot rules](changes.md) for identical inputs and reading options. Snapshots contain extracted text. MCP and scripting remain in the `eye` command.
+Changes are checked on demand. Only snapshots you accept persist. The CLI and desktop use the same [snapshot rules](changes.md) for identical inputs and reading options. Snapshots contain extracted text. Scripting remains in the `eye` command.
 
 ## Terminal
 
@@ -54,12 +58,14 @@ Terminal applications receive dropped paths as text when supported by the host. 
 **macOS, Linux и Windows с Python 3.10+.** Выполните команду установки из начала страницы. Запустите `eye-desktop --lang ru` или `eye --desktop --lang ru`. Для ускорения на Rust можно установить пакет своей архитектуры из релиза с опцией `[desktop]`.
 
 - **Поиск.** Введите запрос в верхней строке, рядом выберите источник или оставьте **Авто**. Пробел отмечает до пяти результатов, Enter открывает. Кнопки «Назад» и «Вперёд» возвращают к десяти последним экранам без повторной загрузки.
-- **Чтение.** Вставьте в ту же строку ссылки, `gh:владелец/репозиторий`, `yt:ID`, `r:Python` или путь к файлу. Файлы можно выбрать через Ctrl+O или бросить в любое место окна. Одновременно открыто до пяти источников, каждый до 4 МиБ. Результаты поиска заменяют открытые источники, всё остальное добавляется.
+- **Документация.** Введите `docs:`, выберите сайт из списка и допишите вопрос, например `docs:react.dev hooks`. Eye найдёт подходящие страницы в собственном списке сайта и покажет их как результаты поиска. Подойдёт любой сайт с файлом `llms.txt`, не только из списка. Без вопроса откроются все его страницы.
+- **Чтение.** Вставьте в ту же строку ссылки, `gh:владелец/репозиторий`, `yt:ID`, `r:Python`, `pypi:httpx`, `npm:zod`, `crate:serde` или путь к файлу. Файлы можно выбрать через Ctrl+O или бросить в любое место окна. Одновременно открыто до пяти источников, каждый до 4 МиБ. Результаты поиска заменяют открытые источники, всё остальное добавляется.
 - **Бюджет.** Подберите объём ползунком, числом или кнопками **Авто**, 2k, 4k, 8k и **Всё**. При первом подсчёте токенов Eye скачает словарь. Если бюджет мал, проверьте предупреждение о пропущенных источниках.
 - **В буфер для ИИ** (Ctrl+Shift+C) копирует текст вместе с источниками и никуда его не отправляет. Ctrl+S сохраняет его в .md, .txt или .json.
 - **Параметры чтения** открывают источник заново: с диапазоном страниц PDF, распознаванием скана или запуском скриптов страницы. Для распознавания и скриптов нужны [дополнения](readers.md#optional-features) `ocr` и `render`. В архив для Windows они не входят.
 - **Изменения** (F9). Выберите один источник и сохраните первый снимок. В следующий раз откройте тот же адрес или нажмите F5. Зелёным отмечены добавления, красным — удаления. Если часть правок скрыта, нажмите **Всё** перед сохранением. Если источник не обновился, останется прежний текст с пометкой, а сохранить его как новый снимок нельзя.
 - **Стол.** Ctrl+D закрепляет текущий текст, ниже можно добавить заметки. Опишите задачу и нажмите **Собрать**, чтобы получить задание с источниками. Всё происходит на компьютере.
 - **ИИ.** Выберите [профиль](workbench.md#настройка), укажите ID модели и при необходимости ключ. Он хранится в памяти до закрытия окна. Enter показывает точный текст запроса и адрес. Запрос уходит только по кнопке **Отправить** (Ctrl+G). После ошибки вопрос возвращается в поле, повторной отправки нет.
+- **Подключение к ИИ** находится в настройках. Claude Code, Cursor и VS Code смогут сами искать и читать страницы через eye. Остальные настройки программы сохранятся, прежний файл останется рядом как `mcp.json.bak`. Для другой программы скопируйте запись и вставьте в её настройки MCP. В архиве для Windows запись запускает `Eye-Desktop.exe --mcp`, окно при этом не открывается. Если перенесли папку, подключите заново.
 - **Настройки.** Тёмная или светлая тема, язык и число результатов. Ctrl+K открывает список всех команд, в нём работают и названия из терминала, например `/links`.
 - В терминале перетащите нижний ползунок, нажмите F3 для точного лимита, F9 для сравнения и Ctrl+Y для копирования. Команда `/accept` сохраняет новую версию, `/context` выходит без сохранения. В режиме `--plain` доступны `/budget 8000`, `/changes` и `/copy`. Если терминал не передаёт перетащенные пути, используйте `/batch "файл с пробелами.pdf" https://example.org`.

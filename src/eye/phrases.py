@@ -125,6 +125,27 @@ RULES = tuple(
             "Нужен адрес вида pypi:httpx, npm:zod или crate:serde",
         ),
         (r"Package not found: (.+)", "", r"Пакет не найден: \1"),
+        # Connecting AI programs
+        (
+            r"(.+) is not plain JSON, for example because of comments, so eye did not change it\. "
+            r"Repeat the command with --print and add the entry by hand",
+            r"\1 has comments or a mistake in it, so eye did not change it. "
+            r"Copy the entry for another program and add it by hand",
+            r"В файле \1 есть комментарии или ошибка, поэтому eye его не изменил. "
+            r"Скопируйте запись для другой программы и добавьте её вручную",
+        ),
+        (
+            r"(.+) has an unexpected shape, so eye did not change it",
+            "",
+            r"Файл \1 устроен необычно, поэтому eye его не изменил",
+        ),
+        (
+            r"Claude Code is not on PATH\. Install it, then run: .+",
+            "Claude Code was not found on this computer. Install it and try again",
+            "Claude Code не найден на этом компьютере. Установите его и повторите",
+        ),
+        (r"Claude Code did not add eye: (.+)", "", r"Claude Code не добавил eye: \1"),
+        (r"Could not connect eye \((\w+)\): (.+)", "", r"Не удалось подключить eye (\1): \2"),
         (
             r"Use docs:react\.dev for the list of pages, or docs:react\.dev useEffect to read one",
             "",

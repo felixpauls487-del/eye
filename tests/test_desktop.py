@@ -7,7 +7,7 @@ import pyperclip
 import pytest
 from textual import events
 
-from eye import changes, cli, compact, engine, intake
+from eye import changes, cli, compact, desktop, engine, intake, server
 from eye.changes import Review, load, review, snapshot
 from eye.net import EyeError
 from eye.presentation import article
@@ -22,6 +22,13 @@ def isolate(monkeypatch, tmp_path):
     monkeypatch.setenv("EYE_AGENTS_FILE", str(tmp_path / "missing.json"))
     monkeypatch.setattr(engine, "read", lambda *args: pytest.fail("unexpected page read"))
     monkeypatch.setattr(engine, "search", lambda *args: pytest.fail("unexpected search"))
+
+
+def test_the_desktop_program_can_serve_agents(monkeypatch):
+    served = []
+    monkeypatch.setattr(server, "serve", lambda: served.append("tools"))
+    monkeypatch.setattr(desktop, "start", lambda *args: pytest.fail("opened a window"))
+    assert desktop.main(["--mcp"]) == 0 and served == ["tools"]
 
 
 def test_selection_cache_matches_cli(monkeypatch):

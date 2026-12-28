@@ -13,7 +13,7 @@ from PySide6.QtGui import QDropEvent, QTextLayout
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from eye import __version__, _native, agents, engine
+from eye import __version__, _native, agents, clients, desktop_connect, engine
 from eye.changes import Review, load
 from eye.desktop_widgets import fenced
 from eye.intake import Source
@@ -347,6 +347,65 @@ def check_agents(app, window):
     assert not window.transcript() and not window.desk.dialogue
 
 
+def check_connect(root, app, window):
+    """Settings connect AI programs, and the start page shows what the top bar understands."""
+    asked = []
+    folder = str(root / "my project")
+
+    def setup(name, dry_run=False, folder=None):
+        asked.append((name, dry_run, folder))
+        if name == "claude-code":
+            raise EyeError("Claude Code is not on PATH. Install it, then run: claude mcp add eye")
+        return '{"mcpServers": {}}' if dry_run else "Connected"
+
+    clients.setup = setup
+    clients.linked = lambda name: name == "claude-code"
+    desktop_connect.QFileDialog.getExistingDirectory = lambda *args: folder
+    window.go("settings")
+    page = window.pages["settings"]
+    assert [button.text() for button in page.links.values()] == [
+        "Подключено",
+        "Подключить",
+        "Выбрать папку",
+    ]
+    for button in (
+        page.entry,
+        page.links["cursor"],
+        page.links["vscode"],
+        page.links["claude-code"],
+    ):
+        button.click()
+        settle(app, window)
+    assert asked == [
+        ("cursor", True, None),
+        ("cursor", False, None),
+        ("vscode", False, folder),
+        ("claude-code", False, None),
+    ]
+    assert app.clipboard().text() == '{"mcpServers": {}}'
+    assert {button.text() for button in page.links.values()} == {"Подключено"}
+    assert "Установите его" in window.warning.text() and "--" not in window.warning.text()
+
+    window.home()
+    window.pages["search"].samples[0].click()
+    assert window.query.text() == "docs:react.dev hooks" and window.query.completer() is None
+    # Known sites appear after docs: and never for an ordinary query.
+    window.begin("docs:reac")
+    assert window.sites.model().stringList() == ["docs:react.dev"]
+    window.sites.activated.emit("docs:react.dev")
+    app.processEvents()
+    assert window.query.text() == "docs:react.dev "
+    window.offer_sites("docs of react")
+    assert window.query.completer() is None
+    window.open_palette("документации")
+    sheet = window.overlay.sheet
+    assert sheet.list.count() == 1
+    sheet.run()
+    assert window.query.text() == "docs:" and window.sites.model().rowCount() > 20
+    window.sites.popup().hide()
+    window.query.clear()
+
+
 def check_shell(root, app, window):
     window.open_palette("/links")
     sheet = window.overlay.sheet
@@ -463,6 +522,7 @@ def test_window(root, app, *, screenshots=False):
     check_files(root, app, window)
     check_search(app, window)
     check_agents(app, window)
+    check_connect(root, app, window)
     check_shell(root, app, window)
     window.close()
     print(

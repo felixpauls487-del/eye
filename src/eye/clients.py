@@ -30,6 +30,8 @@ def execute(argv):
         encoding="utf-8",
         errors="replace",
         timeout=60,
+        # The desktop has no console, and Windows would open one for each program.
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
 
 
@@ -45,7 +47,7 @@ def installed_version(program):
 def command():
     """How a client can start this version of eye later, from any folder."""
     if getattr(sys, "frozen", False):
-        return [sys.executable]  # eye.exe carries its own Python.
+        return [sys.executable]  # eye.exe and Eye-Desktop.exe carry their own Python.
     scripts = sysconfig.get_path("scripts")
     found = shutil.which("eye")
     if found and installed_version(found) == __version__:
@@ -90,7 +92,7 @@ def merge(path, key, entry):
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def claude_code(dry_run):
+def claude_code(dry_run, folder):
     add = ["mcp", "add", "--transport", "stdio", "--scope", "user", NAME, "--", *command(), "--mcp"]
     # Quote a path with spaces the way this system's terminal expects.
     join = subprocess.list2cmdline if os.name == "nt" else shlex.join
@@ -109,7 +111,7 @@ def claude_code(dry_run):
     return "Connected eye to Claude Code for all your projects. Start a new session to use it."
 
 
-def cursor(dry_run):
+def cursor(dry_run, folder):
     entry = server()
     if dry_run:
         return json.dumps({"mcpServers": {NAME: entry}}, indent=2, ensure_ascii=False)
@@ -118,11 +120,11 @@ def cursor(dry_run):
     return f"Connected eye to Cursor: {path}\nRestart Cursor to use it."
 
 
-def vscode(dry_run):
+def vscode(dry_run, folder):
     entry = server(vscode=True)
     if dry_run:
         return json.dumps({"servers": {NAME: entry}}, indent=2, ensure_ascii=False)
-    path = Path.cwd() / ".vscode" / "mcp.json"
+    path = Path(folder or Path.cwd()) / ".vscode" / "mcp.json"
     merge(path, "servers", entry)
     return (
         f"Connected eye to VS Code for this folder: {path}\n"
@@ -130,12 +132,26 @@ def vscode(dry_run):
     )
 
 
-def setup(client, dry_run=False):
-    """Connect eye to one client. With dry_run, only return what would be written or run."""
+def linked(client):
+    """Whether a client already starts an eye that still exists. VS Code has no common place."""
+    claude = Path(os.getenv("CLAUDE_CONFIG_DIR") or home()) / ".claude.json"
+    path = {"claude-code": claude, "cursor": home() / ".cursor" / "mcp.json"}.get(client)
+    try:
+        entry = json.loads(path.read_text(encoding="utf-8-sig"))["mcpServers"][NAME]
+        return bool(shutil.which(entry["command"]))
+    except (AttributeError, OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def setup(client, dry_run=False, folder=None):
+    """Connect eye to one client. With dry_run, only return what would be written or run.
+
+    VS Code keeps its servers per project, in `folder` or the current one.
+    """
     actions = {"claude-code": claude_code, "cursor": cursor, "vscode": vscode}
     if client not in actions:
         raise EyeError(f"Choose one of: {', '.join(CLIENTS)}")
     try:
-        return actions[client](dry_run)
+        return actions[client](dry_run, folder)
     except (OSError, subprocess.SubprocessError) as exc:
         raise EyeError(f"Could not connect eye ({type(exc).__name__}): {exc}") from exc

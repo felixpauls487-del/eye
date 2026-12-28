@@ -16,6 +16,41 @@ from .read import Document, clean
 
 PREFIX = "docs:"
 EXAMPLE = "Use docs:react.dev for the list of pages, or docs:react.dev useEffect to read one"
+# Sites that had an index in December 2026. The desktop offers them after docs:
+SITES = (
+    "react.dev",
+    "nextjs.org/docs",
+    "vuejs.org",
+    "svelte.dev/docs/svelte",
+    "nuxt.com",
+    "vite.dev",
+    "vitest.dev",
+    "ui.shadcn.com",
+    "tanstack.com",
+    "docs.expo.dev",
+    "bun.com/docs",
+    "docs.deno.com",
+    "hono.dev",
+    "zod.dev",
+    "orm.drizzle.team",
+    "www.prisma.io/docs",
+    "supabase.com",
+    "developers.cloudflare.com",
+    "vercel.com",
+    "docs.docker.com",
+    "docs.github.com",
+    "docs.stripe.com",
+    "redis.io",
+    "docs.astral.sh/uv",
+    "docs.astral.sh/ruff",
+    "docs.pydantic.dev/latest",
+    "ai.pydantic.dev",
+    "docs.langchain.com",
+    "code.claude.com/docs",
+    "platform.claude.com",
+    "developers.openai.com",
+    "modelcontextprotocol.io",
+)
 PAGES = 3  # Pages to open for one question
 LISTS = 3  # Lists to follow from one index, such as one per product
 ENTRIES = 10_000  # The longest list we have seen has 2,748
