@@ -170,4 +170,4 @@ def test_context_after_a_match_is_short():
     assert len(nearby(rows, [(0, "Install it:")], {0})) == 8
     every = [(i, piece) for _, i, piece in rows]
     assert len(nearby(rows, every, set())) == len(rows)
-    assert time.perf_counter() - start < 3
+    assert time.perf_counter() - start < 15  # Quadratic time takes minutes

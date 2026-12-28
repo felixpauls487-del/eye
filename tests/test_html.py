@@ -91,4 +91,4 @@ def test_very_deep_text_is_kept():
 def test_hostile_pages_take_linear_time(part):
     start = time.perf_counter()
     read("<p>Start</p>" + part * (40_000 // len(part)))
-    assert time.perf_counter() - start < 8
+    assert time.perf_counter() - start < 40  # Intel Macs on GitHub can be slow

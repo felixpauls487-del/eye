@@ -19,7 +19,7 @@ from defusedxml.common import DefusedXmlException
 
 from . import cache, llms, sites
 from .compact import WORD
-from .forms import COMMON, related
+from .forms import COMMON, SMALL, related
 from .net import EyeError, check_url, get
 from .read import Document, clean, feed
 from .social import reddit, reddit_host, youtube
@@ -100,7 +100,8 @@ def docs(query, limit):
     if not site:
         raise EyeError("Name a technology, such as react hooks, or type docs:SITE and your words")
     for doc in llms.find(llms.PREFIX + site, words, limit, close=0.5):
-        yield doc.title, doc.url, doc.blocks[0]
+        if doc.blocks:  # A site that puts its whole text into one file has no pages to list.
+            yield doc.title, doc.url, doc.blocks[0]
 
 
 def mdn(query, limit):
@@ -313,7 +314,7 @@ def rank(query, docs):
             continue
         score = TRUST.get(doc.source, 0.3) + 2 * title + share
         words = {w for w in WORD.findall(doc.title.casefold()) if len(w) > 1}
-        words -= COMMON | llms.SMALL
+        words -= COMMON | SMALL
         if doc.source in ("wiki", "mdn", "docs") and words and words <= matched(words, query):
             score += title  # The title is the query itself, as in an encyclopedia.
         scores.append((score, doc))

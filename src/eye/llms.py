@@ -10,47 +10,13 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from . import markdown
 from .compact import FORM, WORD, topics
-from .forms import COMMON, related
+from .forms import related
+from .forms import subject as naming
 from .net import EyeError, check_url, get
 from .read import Document, clean
 
 PREFIX = "docs:"
 EXAMPLE = "Use docs:react.dev for the list of pages, or docs:react.dev useEffect to read one"
-# Sites that had an index in December 2026. The desktop offers them after docs:
-SITES = (
-    "react.dev",
-    "nextjs.org/docs",
-    "vuejs.org",
-    "svelte.dev/docs/svelte",
-    "nuxt.com",
-    "vite.dev",
-    "vitest.dev",
-    "ui.shadcn.com",
-    "tanstack.com",
-    "docs.expo.dev",
-    "bun.com/docs",
-    "docs.deno.com",
-    "hono.dev",
-    "zod.dev",
-    "orm.drizzle.team",
-    "www.prisma.io/docs",
-    "supabase.com",
-    "developers.cloudflare.com",
-    "vercel.com",
-    "docs.docker.com",
-    "docs.github.com",
-    "docs.stripe.com",
-    "redis.io",
-    "docs.astral.sh/uv",
-    "docs.astral.sh/ruff",
-    "docs.pydantic.dev/latest",
-    "ai.pydantic.dev",
-    "docs.langchain.com",
-    "code.claude.com/docs",
-    "platform.claude.com",
-    "developers.openai.com",
-    "modelcontextprotocol.io",
-)
 PAGES = 3  # Pages to open for one question
 LISTS = 3  # Lists to follow from one index, such as one per product
 ENTRIES = 10_000  # The longest list we have seen has 2,748
@@ -64,8 +30,6 @@ HEADING = re.compile(r"(#{1,6})\s+(.+)")
 APP = re.compile(r"\s*<(?:!doctype|html|head|body)\b", re.I)
 # Another index, unlike llms-full.txt, which holds the text of all pages.
 LIST = re.compile(r"/(?:_?llms/.+|llms)\.txt$")
-# Words of a question that say nothing about the page. forms.COMMON has the longer ones.
-SMALL = frozenset("an as at be by do if in is it my no of on or so to up we".split())
 
 
 class Entry(NamedTuple):
@@ -179,8 +143,7 @@ def terms(text):
 
 def subject(query):
     """The words of a question that name its topic."""
-    found = topics(query)
-    return found - COMMON - SMALL or found
+    return naming(topics(query))
 
 
 def best(found, query):
