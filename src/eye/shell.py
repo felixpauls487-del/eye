@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from . import engine
+from . import engine, savings
 from .changes import Review, review, snapshot_path
 from .compact import Report
 from .engine import View
@@ -199,6 +199,8 @@ def interact(ui, session, initial=None):
                 if not session.current:
                     raise EyeError("Read a page first")
                 copy_text(session.current.report.text)
+                stats = session.current.report.stats
+                savings.add(stats["before"], stats["after"])
                 ui.message("Copied for AI")
                 continue
             with ui.working(

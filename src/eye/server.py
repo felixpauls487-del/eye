@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from threading import Lock
 
-from . import __version__, cache, engine
+from . import __version__, cache, engine, savings
 from .change_pages import Pending, resume
 from .changes import build_delta, snapshot
 from .net import EyeError, check_url
@@ -142,6 +142,7 @@ def invoke(name, args, history, continuation=None):
     else:
         report = view.report(budget)
         text = report.text
+        savings.add(report.stats["before"], report.stats["after"])
         notes = view.warnings_for(report)
     # This server does not render pages, so do not suggest the option.
     return text + "".join(f"Note: {clean(w).removesuffix(RENDER)}\n" for w in notes)

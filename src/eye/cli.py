@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, _native, cache, clients, engine
+from . import __version__, _native, cache, clients, engine, savings
 from .engine import View
 from .net import EyeError
 from .pdf import page_range
@@ -394,6 +394,7 @@ def run(args, ui, p):
             from .intake import copy_text
 
             copy_text(report.text)
+            savings.add(report.stats["before"], report.stats["after"])
         ui.show(view, report, as_json=args.json, stats=args.stats)
 
 
