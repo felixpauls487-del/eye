@@ -1,0 +1,51 @@
+name: Apple Silicon
+# Tests the wheel for Apple Silicon that an Intel Mac has built in "tests". GitHub often has no such
+# Mac free, so this check stands alone: no merge, release or badge waits for it.
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+    branches: [main]
+# The newest commit replaces an older one that still waits. A run that is skipped replaces nothing.
+concurrency:
+  group: silicon-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.conclusion }}
+  cancel-in-progress: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  silicon:
+    # The branch above can also be the main of a fork, in a pull request.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request'
+    name: macOS 26 (arm64, Python 3.10 + 3.13)
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel-macos
+          path: dist
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Test the wheel on Python 3.10
+        run: &silicon |
+          python -c "import platform; print(platform.python_version(), platform.machine())"
+          wheel=(dist/*-macosx_11_0_arm64.whl)
+          python -m pip install "${wheel[0]}[dev,desktop]"
+          python -c "from eye import _native; assert _native.available()"
+          python -m pytest -q
+          eye --version
+          QT_QPA_PLATFORM=offscreen python tools/check_desktop.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test the wheel on Python 3.13
+        run: *silicon

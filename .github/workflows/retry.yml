@@ -3,7 +3,7 @@ name: retry
 # step. This starts such a job again, up to five times. A failed test is never repeated.
 on:
   workflow_run:
-    workflows: [tests]
+    workflows: [tests, Apple Silicon]
     types: [completed]
 permissions:
   actions: write
