@@ -43,6 +43,8 @@ render = ["playwright>=1.50,<2"]
 ocr = ["pypdfium2>=4.30,<6", "pillow>=11", "tesserocr>=2.7,<3"]
 
 [tool.hatch.build.targets.wheel]
+# Upload tools do not know the newer format yet.
+core-metadata-version = "2.4"
 packages = ["src/eye"]
 exclude = ["src/eye/_eye.*"]
 
