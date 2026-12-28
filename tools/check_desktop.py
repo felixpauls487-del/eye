@@ -13,7 +13,7 @@ from PySide6.QtGui import QDropEvent, QTextLayout
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from eye import __version__, _native, agents, clients, desktop_connect, engine
+from eye import __version__, _native, agents, cache, clients, desktop_connect, engine
 from eye.changes import Review, load
 from eye.desktop_widgets import fenced
 from eye.intake import Source
@@ -385,6 +385,15 @@ def check_connect(root, app, window):
     assert app.clipboard().text() == '{"mcpServers": {}}'
     assert {button.text() for button in page.links.values()} == {"Подключено"}
     assert "Установите его" in window.warning.text() and "--" not in window.warning.text()
+
+    # Copies of pages are shown with their size and can be deleted.
+    cache.turn(True)
+    cache.save(WEB, WEB, "text " * 40000, "text/plain")
+    window.go("settings")
+    page.sync()
+    assert page.copies.isEnabled() and "0.2 МБ" in page.copies.text()
+    page.copies.click()
+    assert not page.copies.isEnabled() and not cache.size()
 
     window.home()
     window.pages["search"].samples[0].click()

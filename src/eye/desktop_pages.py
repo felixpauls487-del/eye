@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __version__, _native, clients
+from . import __version__, _native, cache, clients
 from .changes import Review
 from .desk import TASKS
 from .desktop_connect import CLIENTS
@@ -981,10 +981,21 @@ class SettingsPage(QWidget):
         self.folder.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         w.say(
             label(box, "muted", True).setText,
-            "Eye keeps only accepted snapshots and these settings in this folder. "
+            "Eye keeps accepted snapshots, these settings and copies of pages in this folder. "
             "The desk, conversations and API keys stay in memory.",
-            "В этой папке лежат только принятые снимки и эти настройки. "
+            "В этой папке лежат принятые снимки, эти настройки и копии страниц. "
             "Стол, диалоги и ключи API хранятся в памяти.",
+        )
+        self.copies = QPushButton()
+        self.copies.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.copies.clicked.connect(lambda checked=False: (cache.clear(), self.sync()))
+        self.option(
+            box,
+            "Copies of pages",
+            "Копии страниц",
+            self.copies,
+            "Kept for 30 minutes, so that a page opens again at once. Reload reads the live page",
+            "Хранятся 30 минут, чтобы страница сразу открывалась снова. Обновление читает сайт",
         )
 
         box.addSpacing(10)
@@ -1046,6 +1057,11 @@ class SettingsPage(QWidget):
                 else w.t(f"Needs the {name} extra", f"Нужно дополнение {name}")
             )
         self.folder.setText(w.t("Folder: ", "Папка: ") + str(w.state_folder()))
+        size = cache.size()
+        self.copies.setEnabled(bool(size))
+        self.copies.setText(
+            w.t("Delete", "Удалить") + (f"  {size / 1e6:.1f} " + w.t("MB", "МБ") if size else "")
+        )
 
 
 class Sheet(QFrame):

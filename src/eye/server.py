@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from threading import Lock
 
-from . import __version__, engine
+from . import __version__, cache, engine
 from .change_pages import Pending, resume
 from .changes import build_delta, snapshot
 from .net import EyeError, check_url
@@ -120,6 +120,8 @@ def change_result(view, key, budget, history, continuation=None):
 
 def invoke(name, args, history, continuation=None):
     validate(name, args)
+    # One worker runs the calls, so the switch cannot affect another call.
+    cache.turn(name != "eye_changes")
     focus = args.get("focus", "")
     budget = args.get("budget", 700)
     if name == "eye_search":

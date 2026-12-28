@@ -43,7 +43,7 @@ CASES = [
 
 def run(target, *options):
     proc = subprocess.run(
-        [sys.executable, "-m", "eye", target, *options, "--json"],
+        [sys.executable, "-m", "eye", target, *options, "--json", "--fresh"],
         encoding="utf-8",
         capture_output=True,
         check=False,

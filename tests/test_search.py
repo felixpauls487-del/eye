@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from eye import llms, search, sites
+from eye import cache, llms, search, sites
 from eye.net import EyeError, Response
 from eye.read import Document
 
@@ -168,6 +168,19 @@ def test_a_slow_web_search_is_replaced_and_rests(monkeypatch):
         assert [doc.source for doc in docs] == ["stack"]
         assert len(notes) == 1 and "Using documentation, Stack Overflow" in notes[0]
     assert len(asked) == 1 and time.perf_counter() - started < 0.35
+
+
+def test_the_next_command_remembers_the_silence(monkeypatch, tmp_path):
+    monkeypatch.setenv("EYE_STATE_DIR", str(tmp_path))
+    monkeypatch.setattr(cache, "active", True)
+    asked = sources(monkeypatch, lambda: ([], "web: Could not read"))
+    for _ in range(2):
+        search.search("useful topic", "auto", 5)
+        monkeypatch.setattr(search, "silent_until", 0)  # A new process
+    assert len(asked) == 1
+    cache.clear()
+    search.search("useful topic", "auto", 5)
+    assert len(asked) == 2
 
 
 def test_an_empty_answer_does_not_pause_the_web_search(monkeypatch):

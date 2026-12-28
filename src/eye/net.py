@@ -10,7 +10,7 @@ from urllib.parse import urljoin, urlsplit
 
 import urllib3
 
-from . import __version__
+from . import __version__, cache
 
 LIMIT = 4 * 1024 * 1024
 AGENT = f"eye-cli/{__version__} (+https://github.com/felixpauls487-del/eye)"
@@ -121,7 +121,20 @@ def decode(data, charset=""):
     return guess(data) if codec == "utf-8" else data.decode(codec, "replace")
 
 
-def get(url, *, api_key=None, allow_pdf=False, script=False, patience=9):
+def get(url, **options):
+    """Read a public address, or take a recent copy where the program allows it."""
+    if options.get("api_key") or options.get("script"):
+        return fetch(url, **options)
+    check_url(url)
+    copy = cache.load(url)
+    if copy and (isinstance(copy[1], str) or options.get("allow_pdf")):
+        return Response(*copy)
+    response = fetch(url, **options)
+    cache.save(url, response.url, response.text, response.mime)
+    return response
+
+
+def fetch(url, *, api_key=None, allow_pdf=False, script=False, patience=9):
     for _ in range(6):
         parts = check_url(url)
         host = parts.hostname.encode("idna").decode()

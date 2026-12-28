@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QFileDialog
 
-from . import engine, intake
+from . import cache, engine, intake
 from .changes import Review
 from .desktop_pages import OptionsSheet
 from .net import EyeError
@@ -63,7 +63,11 @@ class Sources:
             self.pages["search"].show_hits()
             self.go("search")
 
-        self.start("open", lambda: engine.find(text, provider, limit), done, self.fail)
+        def work():
+            cache.turn(True)
+            return engine.find(text, provider, limit)
+
+        self.start("open", work, done, self.fail)
 
     def show_links(self):
         if not self.view or self.busy:
@@ -175,7 +179,11 @@ class Sources:
             self.reveal(index)
             self.go("read")
 
-        self.start("open", lambda: intake.gather(more, limit), done, self.fail)
+        def work():
+            cache.turn(not refresh)
+            return intake.gather(more, limit)
+
+        self.start("open", work, done, self.fail)
 
     def report_failures(self, failed):
         names = {
