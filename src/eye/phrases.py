@@ -195,6 +195,18 @@ RULES = tuple(
             "Для Brave Search задайте переменную окружения BRAVE_SEARCH_API_KEY",
         ),
         (
+            r"Using documentation, Stack Overflow, MDN, Wikipedia, Hacker News and GitHub",
+            "",
+            "Ищу в документации, Stack Overflow, MDN, Википедии, Hacker News и GitHub",
+        ),
+        (r"DuckDuckGo did not answer a moment ago", "", "DuckDuckGo недавно не ответил"),
+        (r"DuckDuckGo is slow", "", "DuckDuckGo отвечает слишком медленно"),
+        (
+            r"Name a technology, such as react hooks, or type docs:SITE and your words",
+            "",
+            "Назовите технологию, например react hooks, или введите docs:САЙТ и свой вопрос",
+        ),
+        (
             r"Using Wikipedia, GitHub, Hacker News and Wiby",
             "",
             "Ищу в Википедии, GitHub, Hacker News и Wiby",

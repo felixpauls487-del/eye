@@ -4,21 +4,29 @@
 
 | Source | What it returns |
 | --- | --- |
-| `auto` | DuckDuckGo HTML first. If empty or unavailable, Wikipedia, GitHub, Hacker News and Wiby in parallel |
+| `auto` | DuckDuckGo first. If it finds nothing or takes longer than a second, `docs`, `stack`, `mdn`, `wiki`, `hn` and `github` in parallel, best matches first |
 | `web` | DuckDuckGo HTML only |
+| `docs` | Pages from the [documentation](#documentation-sites) of a technology named in the query, such as `react hooks`. Knows about 30 technologies |
+| `mdn` | MDN articles about HTML, CSS, JavaScript and HTTP |
 | `wiby` | Independent web pages indexed by Wiby |
 | `news` | Bing News headlines with direct links, publishers and dates. Falls back to Google News when Bing has nothing |
 | `wiki` | Wikipedia in Russian for Cyrillic queries and English otherwise |
 | `github` | Public repositories with star counts |
 | `hn` | Hacker News stories via Algolia |
-| `stack` | Stack Overflow questions |
+| `stack` | Stack Overflow questions with votes and tags, the Russian site for Cyrillic queries |
 | `papers` | Crossref publication metadata |
 | `youtube` | Video links, channel and length when available |
 | `reddit` | Public posts, falling back to links previously indexed by Hacker News on provider errors |
-| `all` | The ten keyless sources, interleaved and deduplicated. Use `-n 10` for maximum coverage |
+| `all` | Every keyless source, best matches first. Use `-n 10` for maximum coverage |
 | `brave` | Brave Search API with your own `BRAVE_SEARCH_API_KEY` (CLI only, provider billing applies) |
 
-Queries are sent to the named providers. Use a specific source to limit where they go. Public services can be slow, rate-limited or unavailable. Aggregator links may lead to a consent page. A failed `--open` retains its search snippet and adds a warning.
+Queries are sent to the named providers, without words around the topic such as "what is". Use a specific source to limit where they go. `docs` sends no words at all, eye compares them with a list of pages on your computer.
+
+`auto` and `all` rank results by the words of the query. Rare words and words in titles count more, and results from different sources share the first places. `auto` drops results without these words. When DuckDuckGo does not answer, the terminal, the desktop and the MCP server skip it for ten minutes.
+
+On 2026-12-28 we tried 26 everyday queries that the ranking had not seen, on a network where DuckDuckGo does not answer. The expected page came first for 20 of them and was among the first five for 25. Before the change it was 7 and 8. An answer took less than a second instead of five.
+
+Public services can be slow, rate-limited or unavailable. Aggregator links may lead to a consent page. A failed `--open` retains its search snippet and adds a warning.
 
 ## Code on GitHub
 
