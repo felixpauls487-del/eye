@@ -7,9 +7,9 @@ from PySide6.QtWidgets import QFileDialog
 
 from . import cache, engine, intake
 from .changes import Review
-from .desktop_pages import OptionsSheet
+from .desktop_pages import OptionsSheet, WholeWebSheet
 from .net import EyeError
-from .search import PROVIDERS
+from .search import OFFER, PROVIDERS, agree, agreed
 
 
 def looks_local(text):
@@ -52,6 +52,7 @@ class Sources:
     def search(self, text):
         provider, limit = self.source, self.limit
         self.trouble = []
+        self.asked = text
 
         def done(result):
             docs, notes = result
@@ -68,6 +69,33 @@ class Sources:
             return engine.find(text, provider, limit)
 
         self.start("open", work, done, self.fail)
+
+    # The whole web, after a person agrees
+
+    @property
+    def can_widen(self):
+        """The last search ended with the offer to search the whole web."""
+        return any(OFFER in note for note in self.trouble) and not agreed()
+
+    def open_whole_web(self, query=""):
+        if agreed():
+            return self.go("settings")
+        sheet = WholeWebSheet(self, query)
+        self.overlay.show_sheet(sheet, sheet.cancel)
+
+    def set_whole_web(self, on, query=""):
+        try:
+            agree(on)
+        except EyeError as exc:
+            self.fail(str(exc))
+        else:
+            if on and query and not self.busy:
+                self.set_source("auto")
+                self.search(query)
+            else:
+                self.toast.say(self.t("On", "Включено") if on else self.t("Off", "Выключено"))
+        self.pages["settings"].sync()
+        self.sync()
 
     def show_links(self):
         if not self.view or self.busy:

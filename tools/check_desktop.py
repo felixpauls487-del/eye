@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QDropEvent, QTextLayout
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
 from eye import (
     __version__,
@@ -23,7 +23,10 @@ from eye import (
     desktop_connect,
     desktop_intro,
     desktop_sounds,
+    desktop_sources,
     engine,
+    phrases,
+    search,
 )
 from eye.changes import Review, load
 from eye.desktop_widgets import fenced
@@ -653,6 +656,70 @@ def check_intro(app):
     assert 3000 < max(sound) < 12000 and abs(sound[0]) < 50 and abs(sound[-1]) < 50
 
 
+def check_whole_web(app, window):
+    """No search goes to Keenable before a person has seen the text and clicked the button."""
+    page = window.pages["settings"]
+    found, asked = engine.search, []
+
+    def look(query, source, limit):
+        asked.append((query, source, search.agreed()))
+        used = "Using Keenable" if search.agreed() else f"{search.OWN}. {search.OFFER}"
+        return [Document("Bread", WEB + "bread", "web", ["How to bake"])], [
+            f"web: DuckDuckGo unavailable. {used}"
+        ]
+
+    engine.search = look
+    try:
+        search.agree(False)
+        window.set_source("auto")
+        window.query.setText("bake bread")
+        window.submit()
+        settle(app, window)
+        assert window.widen.isVisibleTo(window) and "--" not in window.warning.text()
+        window.widen.click()
+        sheet = window.overlay.sheet
+        shown = " ".join(part.text() for part in sheet.findChildren(QLabel))
+        assert all(text in shown for text in phrases.about_keenable(True))
+        # Enter, Esc and Not now all leave it off.
+        QTest.keyClick(app.focusWidget(), Qt.Key.Key_Return)
+        assert not search.agreed()
+        window.escape()
+        window.widen.click()
+        window.overlay.sheet.cancel.click()
+        assert window.overlay.sheet is None and not search.agreed() and len(asked) == 1
+
+        window.set_source("wiki")
+        window.widen.click()
+        window.overlay.sheet.agree.click()
+        settle(app, window)
+        assert search.agreed() and asked[1:] == [("bake bread", "auto", True)]
+        assert not window.widen.isVisibleTo(window)
+
+        window.go("settings")
+        assert page.whole.value is True
+        page.whole.buttons[False].click()
+        assert not search.agreed() and page.whole.value is False
+        page.whole.buttons[True].click()
+        assert page.whole.value is False, "the switch waits for the answer"
+        assert not search.agreed()
+        window.overlay.sheet.agree.click()
+        assert search.agreed() and page.whole.value is True
+        assert page.whole.buttons[True].isChecked() and len(asked) == 2
+
+        save, desktop_sources.agree = desktop_sources.agree, refuse
+        page.whole.buttons[False].click()
+        desktop_sources.agree = save
+        assert page.whole.value is True and "выбор" in window.warning.text()
+        window.dismiss_trouble()
+    finally:
+        search.agree(False)
+        engine.search = found
+
+
+def refuse(on):
+    raise EyeError("Cannot save the choice. Check EYE_STATE_DIR")
+
+
 def check_code():
     """Line numbers stand above the code, and the fence itself stays hidden."""
     lines = ["Text", "~~~ L3-4 Client", "def send():", "    pass", "~~~", "~~~", "plain", "~~~"]
@@ -721,6 +788,7 @@ def test_window(root, app, *, screenshots=False):
     check_connect(root, app, window)
     check_shell(root, app, window)
     check_simple(app, window)
+    check_whole_web(app, window)
     check_sounds(app, window)
     window.close()
     check_intro(app)
@@ -728,7 +796,7 @@ def test_window(root, app, *, screenshots=False):
         "Verified desktop",
         __version__,
         sys.platform,
-        "files, budget, snapshots, search, links, history, desk, agents, themes, language, simple view, sounds, start",
+        "files, budget, snapshots, search, links, history, desk, agents, themes, language, simple view, whole web, sounds, start",
     )
 
 

@@ -164,6 +164,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.future = []
         self.trouble = []
         self.retry = None
+        self.asked = ""
         self.auto = False
         self.full = False
         self.track_limit = 8000
@@ -374,6 +375,12 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.warning.setWordWrap(True)
         line.addWidget(self.warning, 1)
         self.fix = self.button(line, "Reading options", "Параметры чтения", self.fix_source)
+        self.widen = self.button(
+            line,
+            "Search the whole web",
+            "Искать по всему интернету",
+            lambda: self.open_whole_web(self.asked),
+        )
         self.quiet = self.icon_button(
             line, "close", "Dismiss", "Скрыть", self.dismiss_trouble, name="tiny"
         )
@@ -1018,6 +1025,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.warning.setText("\n".join(notes[:4]))
         self.banner.setVisible(bool(notes))
         self.fix.setVisible(self.retry is not None and bool(self.trouble))
+        self.widen.setVisible(self.can_widen)
         self.pages[self.page].sync() if hasattr(self.pages[self.page], "sync") else None
         if self.page != "read":
             self.pages["read"].sync()

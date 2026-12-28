@@ -42,6 +42,7 @@ class Commands:
             "/tasks": (lambda: self.prepare("/tasks"), have or bool(self.desk.pins)),
             "/reset": (self.reset_dialogue, dialog),
             "/demo": (self.demo, True),
+            "/keenable": (self.open_whole_web, True),
             "/budget": (self.focus_budget, bool(self.items)),
             "/changes": (self.toggle_changes, single and not reviewing),
             "/accept": (self.save_snapshot, self.pages["read"].accept.isEnabled() and reviewing),
