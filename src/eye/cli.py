@@ -393,7 +393,7 @@ def run(args, ui, p):
         if args.copy:
             from .intake import copy_text
 
-            copy_text(report.text)
+            copy_text(report.text, report.stats)
         ui.show(view, report, as_json=args.json, stats=args.stats)
 
 

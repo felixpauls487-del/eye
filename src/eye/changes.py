@@ -214,7 +214,7 @@ def show_changes(view, args, ui):
     if getattr(args, "copy", False):
         from .intake import copy_text
 
-        copy_text(report.text)
+        copy_text(report.text, report.stats)
     temp = None
     if not report.stats.get("omitted_changes"):
         temp = stage_snapshot(path, snapshot(doc))

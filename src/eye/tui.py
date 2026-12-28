@@ -846,7 +846,7 @@ class EyeApp(App):
                 copy_text(self.desk.dialogue[-1][1])
                 self.notice(self.tr("Reply copied", "Ответ скопирован"), MINT)
             else:
-                copy_text(self.current.report.text)
+                copy_text(self.current.report.text, self.current.report.stats)
                 self.notice(self.tr("Copied for AI", "Контекст для ИИ скопирован"), MINT)
         except EyeError:
             self.notice(

@@ -198,7 +198,7 @@ def interact(ui, session, initial=None):
             if line == "/copy":
                 if not session.current:
                     raise EyeError("Read a page first")
-                copy_text(session.current.report.text)
+                copy_text(session.current.report.text, session.current.report.stats)
                 ui.message("Copied for AI")
                 continue
             with ui.working(

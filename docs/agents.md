@@ -16,6 +16,8 @@ Use [this JSON](../examples/mcp.json) in a client that accepts a `mcpServers` ob
 
 The server supports [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). The budget is 32–8,000 tokens (default 700) for the cited text of each response. It is a limit: with a `focus`, a response ends when nothing else matches. Warnings and continuation instructions are extra, usually under 30 tokens. The three tool definitions add about 300 tokens to the context of each session. Text arguments can have up to 2,048 characters. `docs:react.dev useEffect cleanup` finds the page through the site's [list of pages](readers.md#documentation-sites) and reads it in the same call. The server does not expose local file reads, shell commands, saved CLI snapshots, paid Brave requests, browser rendering or OCR.
 
+eye adds up how many tokens your AI did not have to read. Each answer of `eye_search` and `eye_read`, and each text you copy for AI, adds two numbers to `saved-tokens.txt` in the folder of your snapshots: the size of the source and of the excerpt. No address, query or text is kept, and nothing is sent. Delete the file to start again.
+
 ## Connect a client in one command
 
 ```sh
