@@ -31,6 +31,14 @@ The example uses 34 tokens for that update compared to 498 for the full document
 - JSON adds `stats.change` (baseline, changed or unchanged), `added`, `removed` and, after the first read, `omitted_changes`. The savings comparison uses the current full text, including its citation.
 - Eye replaces the snapshot only after writing and flushing the complete report. If output fails or the replacement fails, the previous snapshot remains available for retry. Check the exit code even if you received JSON. A late failure returns 1 and writes a diagnostic to stderr. Avoid concurrent writes to the same snapshot.
 
+## Copies of pages
+
+A page that was read in the last 30 minutes comes from a copy on your disk. This makes a second read with another focus instant and saves requests to sites with daily limits, such as Stack Overflow. Search results are copied too, and for ten minutes eye remembers that DuckDuckGo did not answer.
+
+- Comparisons, **Reload** in the desktop, the MCP tool `eye_changes` and the terminal reader always read the live page.
+- `--fresh` reads live pages for one command. `EYE_CACHE=0` turns the copies off.
+- The copies are in the folder `pages` next to the snapshots, at most 50 MB. Copies older than 30 minutes are never used and are deleted with the next read. The desktop shows their size in Settings and can delete them.
+
 ## Local storage
 
 Snapshots contain plaintext extracted content, named by a hash of the input and read options. Use this feature only with documents you want to retain. The default folder is `%LOCALAPPDATA%\eye\snapshots` on Windows or `~/.local/state/eye/snapshots` on other platforms. Set `EYE_STATE_DIR` to choose a different parent. Removing a snapshot resets that baseline. Ordinary reads do not create snapshots.

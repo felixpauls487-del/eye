@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, _native, clients, engine
+from . import __version__, _native, cache, clients, engine
 from .engine import View
 from .net import EyeError
 from .pdf import page_range
@@ -69,6 +69,9 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
         "--changes",
         action="store_true",
         help="save one local baseline and show changes on repeat reads",
+    )
+    read.add_argument(
+        "--fresh", action="store_true", help="read live pages, not copies from the last 30 minutes"
     )
     extra = read.add_mutually_exclusive_group()
     extra.add_argument(
@@ -305,6 +308,7 @@ def run(args, ui, p):
 
         return start(args.target, args.lang)
     validate(args)
+    cache.turn(not args.fresh and not args.changes)
     if args.agents:
         return show_agents(args, ui)
     terminal = sys.stdin.isatty() and sys.stdout.isatty()
@@ -341,6 +345,8 @@ def run(args, ui, p):
         )
         return
     interactive = args.interactive or (empty and terminal and not args.json)
+    if interactive:
+        cache.turn(False)
     if interactive and (not terminal or args.target == ["-"]):
         raise EyeError("Interactive mode needs a terminal for both input and output")
     if empty and (args.open or args.pages or args.focus):

@@ -17,7 +17,7 @@ from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
-from . import llms, sites
+from . import cache, llms, sites
 from .compact import WORD
 from .forms import COMMON, related
 from .net import EyeError, check_url, get
@@ -353,7 +353,7 @@ def automatic(query, limit):
     first = second = None
     note = "web: DuckDuckGo did not answer a moment ago"
     try:
-        if time.monotonic() >= silent_until:
+        if time.monotonic() >= silent_until and not cache.marked("web-silent", REST):
             first = pool.submit(collect, "web", query, limit)
             try:
                 docs, note = first.result(HEDGE)
@@ -368,6 +368,7 @@ def automatic(query, limit):
         # An empty answer is an answer. Only a slow or blocked search gets a pause.
         if first and not note.endswith(": no results"):
             silent_until = time.monotonic() + REST
+            cache.mark("web-silent")
     finally:
         pool.shutdown(wait=False)
     note += ". Using documentation, Stack Overflow, MDN, Wikipedia, Hacker News and GitHub"

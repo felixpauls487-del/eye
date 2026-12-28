@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 import re
 from collections import Counter
 from contextlib import suppress
@@ -12,6 +11,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from . import _native
+from .cache import state_root
 from .compact import full, render, tokens
 from .engine import View
 from .net import EyeError
@@ -114,14 +114,8 @@ def compare(view, previous, budget=None, unlimited=False, delta=None):
 
 
 def state_path(identity):
-    base = os.getenv("EYE_STATE_DIR")
-    root = (
-        Path(base)
-        if base
-        else Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local" / "state") / "eye"
-    )
     name = hashlib.sha256(identity.encode()).hexdigest()
-    return root / "snapshots" / (name + ".json")
+    return state_root() / "snapshots" / (name + ".json")
 
 
 def snapshot_path(source, doc, pages=None, ocr=None, rendered=False):
