@@ -33,6 +33,7 @@ def parser():
   eye r:Python                           browse a public subreddit
   eye --setup cursor                     connect eye to Cursor, Claude Code or VS Code
   eye pypi:httpx npm:zod crate:serde     check package versions
+  eye docs:react.dev useEffect cleanup   find a page of a documentation site
   eye https://example.org --changes      compare with your last read
   eye --agents                           list API profiles
   eye --chat                             open the agent conversation

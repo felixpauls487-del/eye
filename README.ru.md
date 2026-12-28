@@ -73,23 +73,23 @@ eye https://docs.python.org/3/whatsnew/3.14.html --changes --stats
 На Windows, macOS и Linux с [uv](https://docs.astral.sh/uv/) можно установить команду так.
 
 ```sh
-uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.0.zip
+uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.3.zip
 eye --demo --stats
 ```
 
 Для пакета нужен Python 3.10 или новее. При первом подсчёте токенов скачивается словарь. Дальше он берётся из локального кеша.
 
-Для обновления через uv используйте `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.0.zip`.
+Для обновления через uv используйте `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.3.zip`.
 
 ### Ускорение на Rust
 
-В обе сборки Windows и [пакеты для конкретной платформы](https://github.com/felixpauls487-del/eye/releases/tag/v0.7.0) встроено ускорение разбиения длинных абзацев и сравнения снимков. Скачайте файл с пометкой `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) или `linux_x86_64` (glibc 2.34 и новее). Выполните `uv tool install --reinstall ./имя_файла.whl`. Если библиотека загрузилась, команда `eye --version` покажет `(Rust)`.
+В обе сборки Windows и [пакеты для конкретной платформы](https://github.com/felixpauls487-del/eye/releases/tag/v0.7.3) встроено ускорение разбиения длинных абзацев и сравнения снимков. Скачайте файл с пометкой `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) или `linux_x86_64` (glibc 2.34 и новее). Выполните `uv tool install --reinstall ./имя_файла.whl`. Если библиотека загрузилась, команда `eye --version` покажет `(Rust)`.
 
 Команды установки из исходников выше и пакет `any.whl` используют Python. Если библиотека не загрузится, eye автоматически переключится на Python. Включить этот режим вручную можно через `EYE_PURE_PYTHON=1`. Ранжирование, лимиты токенов, форматы снимков и JSON одинаковы в обоих режимах.
 
 Для сканов и страниц с JavaScript есть [полная сборка Windows](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-full.exe) и [дополнения для Python](docs/readers.md). В командах ниже замените `eye` на `.\eye-full.exe`, если запускаете полную сборку напрямую.
 
-Для подключения к ИИ-агенту используйте команду `eye` с аргументом `--mcp`. Доступны поиск, чтение и сравнение публичных страниц. Снимки MCP хранятся только в памяти сеанса. [Готовый JSON](examples/mcp.json) · [Настройка](docs/agents.md).
+Чтобы подключить eye к ИИ-агенту, выполните `eye --setup claude-code`, `eye --setup cursor` или `eye --setup vscode`. В других программах укажите команду `eye` с аргументом `--mcp`. Доступны поиск, чтение и сравнение публичных страниц. Снимки MCP хранятся только в памяти сеанса. [Готовый JSON](examples/mcp.json) · [Настройка](docs/agents.md).
 
 ## Интерактивный режим
 
@@ -161,6 +161,9 @@ eye gh:rtk-ai/rtk gh:Panniantong/Agent-Reach -f install -b 500
 
 # Найти примеры в документации и измерить экономию
 eye https://docs.python.org/3/library/json.html -f sort_keys --stats
+
+# Найти нужную страницу на сайте с документацией
+eye docs:react.dev useEffect cleanup
 
 # Прочитать обновления проекта из Atom
 eye https://github.com/rtk-ai/rtk/releases.atom -b 350

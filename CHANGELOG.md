@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.3 • 2026-12-28
+
+Added
+
+- Connect eye to Claude Code, Cursor or VS Code with one command, such as `eye --setup cursor`. Your other settings stay, and the previous file is saved as `mcp.json.bak`. Add `--print` to only see the settings.
+- Find a page of a documentation site, such as `eye docs:react.dev useEffect cleanup`. eye chooses pages from the site's `llms.txt`, reads them and returns the passages about your words. `docs:react.dev` alone shows the list of pages. It works in the terminal, the desktop and the MCP tool `eye_read`.
+- Show the product name and version in the properties of the Windows executables.
+
+Fixed
+
+- Read Markdown pages, such as `https://react.dev/learn.md`, with their own title, paragraphs, links and whole code samples. Before, every line was a separate passage under the name of the site.
+
+The first comparison with an older snapshot of a Markdown page can show its text as new.
+
 ## 0.7.0 • 2026-12-27
 
 Added

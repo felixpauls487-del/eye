@@ -1,12 +1,12 @@
 # How much context does eye save?
 
-We ran 14 live cases twice on 2026-12-27 UTC with v0.7.0. The counts and anchor checks matched across both runs. There were no manual token budgets, and every case except the list of search results had a focus phrase. The set is small and weighted toward developer documentation. Run it again from a checkout with eye installed.
+We ran 14 live cases twice on 2026-12-28 UTC with v0.7.3. The counts and anchor checks matched across both runs. There were no manual token budgets, and every case except the list of search results had a focus phrase. The set is small and weighted toward developer documentation. Run it again from a checkout with eye installed.
 
 ```sh
 python examples/benchmark.py
 ```
 
-## v0.7.0, 2026-12-27
+## v0.7.3, 2026-12-28
 
 | Page | Full | eye | Saved | Anchor kept |
 | --- | ---: | ---: | ---: | :---: |
@@ -31,7 +31,9 @@ python examples/benchmark.py
 | v0.6.0 | 88,480 | 13,286 | 12/14 |
 | v0.6.1 | 88,480 | 13,283 | 14/14 |
 | v0.7.0 | 88,924 | 11,987 | 14/14 |
+| v0.7.3 | 88,924 | 11,987 | 14/14 |
 
+- v0.7.3 changed how Markdown pages are read. None of these cases is one, so the numbers stay.
 - v0.7.0 stops when nothing else matches the focus. This saves the most on "Python JSON" and "Agent Reach README". Pages where matching text fills the budget stay the same.
 - **Full** is slightly higher, because v0.7.0 keeps text outside paragraphs that earlier versions dropped.
 - The first seven rows are the original set: 30,721 tokens before and 4,666 after (84.8%). On 2026-12-24 v0.1.0 and v0.2.0 both gave 30,635 and 5,874 (80.8%).
