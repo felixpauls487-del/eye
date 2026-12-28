@@ -39,6 +39,7 @@ from .desktop_pages import (
     SearchPage,
     SettingsPage,
 )
+from .desktop_sounds import Sounds
 from .desktop_sources import Sources
 from .desktop_theme import DARK, LIGHT, icon, mark, stylesheet
 from .desktop_widgets import BusyLine, Overlay, Toast, column, frame, label, restyle, row
@@ -175,8 +176,10 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.waiting_kind = ""
         self.linked = None
 
+        self.sounds = Sounds(self)
         self.build()
         self.set_budget(2000)
+        self.sounds.turn(saved.get("sounds") is True)
         QApplication.styleHints().colorSchemeChanged.connect(self.follow_system)
         QApplication.instance().focusChanged.connect(self.keep_focus)
         self.apply_theme()
@@ -467,6 +470,12 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.theme = name
         self.remember(theme=name)
         self.apply_theme()
+
+    def set_sounds(self, on):
+        self.sounds.turn(on)
+        self.remember(sounds=on)
+        if on:
+            self.sounds.click()
 
     def apply_theme(self):
         hints = QApplication.styleHints()
@@ -998,6 +1007,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.timer.stop()
         self.debounce.stop()
         self.preview.reset()
+        self.sounds.turn(False)
         QApplication.styleHints().colorSchemeChanged.disconnect(self.follow_system)
         QApplication.instance().focusChanged.disconnect(self.keep_focus)
         self.pool.shutdown(wait=False, cancel_futures=True)
