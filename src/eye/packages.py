@@ -38,7 +38,7 @@ def fetch(url, name):
     try:
         return get(url)
     except EyeError as exc:
-        if str(exc).endswith("returned HTTP 404"):
+        if "returned HTTP 404" in str(exc):
             raise EyeError(f"Package not found: {name}") from exc
         raise
 

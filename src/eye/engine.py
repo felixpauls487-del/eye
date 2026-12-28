@@ -92,13 +92,14 @@ def fetch_pages(urls, results=None, pages=None):
     with ThreadPoolExecutor(max_workers=5) as pool:
         tasks = [pool.submit(read, url, pages) for url in urls]
         for i, task in enumerate(tasks):
+            place = f"source {i + 1}: " if len(urls) > 1 else ""
             try:
                 doc = task.result()
                 docs.append(doc)
                 if doc.notice:
-                    notes.append(f"source {i + 1}: {doc.notice}")
+                    notes.append(place + doc.notice)
             except EyeError as exc:
-                note = f"source {i + 1}: {exc}"
+                note = f"{place}{exc}"
                 if results:
                     docs.append(results[i])
                     note += " (kept search snippet)"

@@ -211,6 +211,25 @@ def test_an_empty_answer_does_not_pause_the_web_search(monkeypatch):
     assert len(asked) == 2
 
 
+def test_the_usual_reasons_for_nothing_take_one_sentence(monkeypatch):
+    offline = "Cannot find the site x.org. Check the address and your internet connection"
+
+    def collect(name, query, limit):
+        return [], "docs: Name a technology" if name == "docs" else f"{name}: {answer}"
+
+    monkeypatch.setattr(search, "collect", collect)
+    answer = offline
+    with pytest.raises(EyeError) as error:
+        search.search("zebra", "auto", 5)
+    assert str(error.value) == "No source answers. Check your internet connection"
+    monkeypatch.setattr(search, "silent_until", 0)
+    answer = "no results"
+    with pytest.raises(EyeError) as error:
+        search.search("zebra", "auto", 5)
+    assert str(error.value).startswith("Nothing found. Try other words. web: no results.")
+    assert "|" not in str(error.value) and "eye --keenable on" in str(error.value)
+
+
 def test_nothing_found_explains_every_source(monkeypatch):
     sources(monkeypatch, lambda: ([], "web: DuckDuckGo unavailable"))
     with pytest.raises(EyeError, match="DuckDuckGo unavailable.*wiki: HTTP 403"):

@@ -5,6 +5,7 @@ import ipaddress
 import json
 import re
 import socket
+import ssl
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
 
@@ -33,6 +34,36 @@ class Response:
             raise EyeError("Expected JSON from the provider") from exc
 
 
+def refused(host, status):
+    """What an answer without a page means. Other modules look for the first sentence."""
+    if status in (401, 403):
+        hint = ". The site does not show this page to programs"
+    elif status in (404, 410):
+        hint = ". There is no such page"
+    elif status == 429:
+        hint = ". Too many requests, try again later"
+    else:
+        hint = ". The site has a problem, try again later" if status >= 500 else ""
+    return EyeError(f"{host} returned HTTP {status}{hint}")
+
+
+def unreachable(host, exc):
+    """Why there was no answer at all."""
+    if isinstance(exc, socket.gaierror):
+        return EyeError(
+            f"Cannot find the site {host}. Check the address and your internet connection"
+        )
+    if isinstance(exc, (ssl.SSLError, urllib3.exceptions.SSLError)):
+        return EyeError(f"The certificate of {host} is not valid, so eye did not open the site")
+    late = isinstance(exc, (TimeoutError, urllib3.exceptions.TimeoutError))
+    # urllib3 counts a refused connection as a timeout.
+    if late and not isinstance(exc, urllib3.exceptions.NewConnectionError):
+        return EyeError(f"{host} did not answer in time. Try again later")
+    if isinstance(exc, (OSError, urllib3.exceptions.HTTPError)):
+        return EyeError(f"Cannot connect to {host}. Check your internet connection or try later")
+    return EyeError(f"Could not read {host} ({type(exc).__name__})")
+
+
 def check_url(url):
     try:
         parts = urlsplit(url)
@@ -56,7 +87,7 @@ def public_ip(host, port):
     for addr in addresses:
         ip = ipaddress.ip_address(addr)
         if not ip.is_global or ip.is_multicast or "%" in addr:
-            raise EyeError("Local and non-public destinations are disabled")
+            raise EyeError("eye opens public sites only, not addresses inside a private network")
     if not addresses:
         raise EyeError("No public address found")
     return next((a for a in addresses if ":" not in a), addresses[0])
@@ -179,7 +210,7 @@ def fetch(url, *, api_key=None, allow_pdf=False, script=False, patience=9):
                 if r.status in (202, 403, 429) and host == "html.duckduckgo.com":
                     raise EyeError("DuckDuckGo unavailable")
                 if r.status != 200:
-                    raise EyeError(f"{host} returned HTTP {r.status}")
+                    raise refused(host, r.status)
                 mime = r.headers.get("Content-Type", "text/plain").split(";")[0].lower()
                 pdf = allow_pdf and mime == "application/pdf"
                 if not (
@@ -189,12 +220,12 @@ def fetch(url, *, api_key=None, allow_pdf=False, script=False, patience=9):
                     or "json" in mime
                     or "xml" in mime
                 ):
-                    raise EyeError(f"Unsupported content type: {mime}")
+                    raise EyeError(f"eye reads pages, text and PDF, but this is {mime}")
                 data = r.read(LIMIT + 1)
                 if len(data) > LIMIT:
                     raise EyeError("Response exceeds 4 MiB")
                 encoding = r.headers.get("Content-Type", "").partition("charset=")[2]
                 return Response(url, data if pdf else decode(data, encoding), mime)
         except (OSError, urllib3.exceptions.HTTPError, ValueError) as exc:
-            raise EyeError(f"Could not read {host} ({type(exc).__name__})") from exc
+            raise unreachable(host, exc) from exc
     raise EyeError("Too many redirects")

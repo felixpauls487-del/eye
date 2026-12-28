@@ -430,6 +430,15 @@ def instead(query, limit):
     )
 
 
+def nothing(note, trouble):
+    """One sentence for the usual reasons, and every source for the rest."""
+    if sum("internet connection" in issue for issue in trouble) > 1:
+        return "No source answers. Check your internet connection"
+    if all(issue.endswith(": no results") or issue.startswith("docs: ") for issue in trouble):
+        return f"Nothing found. Try other words. {note}"
+    return " | ".join([note, *trouble])
+
+
 def automatic(query, limit):
     """The web search, or everything else when it is slow, blocked or empty."""
     global silent_until
@@ -457,7 +466,7 @@ def automatic(query, limit):
         pool.shutdown(wait=False)
     note += f". {used}"
     if not docs:
-        raise EyeError(" | ".join([note, *trouble]))
+        raise EyeError(nothing(note, trouble))
     return docs, [note]
 
 
