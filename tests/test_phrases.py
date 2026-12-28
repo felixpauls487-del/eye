@@ -101,6 +101,29 @@ def test_source_messages():
     assert explain_terminal(note) == ("источник 1: Изменения недоступны. Показано только описание.")
 
 
+def test_connection_errors_name_no_flags():
+    place = r"C:\Users\me\.cursor\mcp.json"
+    for message, ru, en in (
+        (
+            f"{place} is not plain JSON, for example because of comments, so eye did not change it. "
+            "Repeat the command with --print and add the entry by hand",
+            "добавьте её вручную",
+            "by hand",
+        ),
+        (f"{place} has an unexpected shape, so eye did not change it", "устроен необычно", "shape"),
+        (
+            "Claude Code is not on PATH. Install it, then run: claude mcp add --transport stdio eye",
+            "Установите его",
+            "Install it",
+        ),
+        ("Claude Code did not add eye: scope is invalid", "не добавил eye: scope", "scope"),
+        ("Could not connect eye (PermissionError): denied", "(PermissionError): denied", "denied"),
+    ):
+        for text, part in ((explain(message, True), ru), (explain(message, False), en)):
+            assert part in text and "--" not in text, text
+        assert place not in message or place in explain(message, True)
+
+
 def test_dynamic_parts_and_joined_notes():
     text = "example.org returned HTTP 404 (kept search snippet) | wiki: no results"
     assert explain(text, False) == text

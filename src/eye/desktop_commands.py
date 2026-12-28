@@ -1,6 +1,7 @@
 """The command palette. The window mixes these actions in."""
 
 from .changes import Review
+from .desktop_connect import CLIENTS
 from .desktop_pages import Palette
 from .menu import COMMANDS, SOURCES
 from .search import PROVIDERS
@@ -73,6 +74,25 @@ class Commands:
             ),
             (t("Close all sources", "Закрыть все источники"), "", self.close_all, bool(self.items)),
             (t("Settings", "Настройки"), "", lambda: self.go("settings"), True),
+        ]
+        rows += [
+            (t(en, ru), prefix, lambda prefix=prefix: self.begin(prefix), True)
+            for prefix, en, ru in (
+                ("docs:", "Search the documentation of a site", "Искать в документации сайта"),
+                ("pypi:", "Check a Python package", "Проверить пакет Python"),
+                ("npm:", "Check an npm package", "Проверить пакет npm"),
+                ("crate:", "Check a Rust package", "Проверить пакет Rust"),
+                ("gh:", "Read a GitHub repository", "Прочитать репозиторий GitHub"),
+            )
+        ]
+        rows += [
+            (
+                t("Connect to ", "Подключить к ") + item[0],
+                "",
+                lambda name=name: (self.go("settings"), self.link_client(name)),
+                "connect" not in self.jobs,
+            )
+            for name, item in CLIENTS.items()
         ]
         rows += [
             (

@@ -1,7 +1,7 @@
 """Eye Desktop. The window holds state and actions, the pages only show them.
 
 This module has the layout, background work, navigation and reading. Sources, the desk, AI requests
-and the command palette are in the desktop_* modules. Network and selection run in worker threads.
+the command palette and AI programs are in the desktop_* modules. Network and selection run in worker threads.
 """
 
 import json
@@ -29,6 +29,7 @@ from .changes import Review, review, state_path
 from .desk import Desk
 from .desktop_ai import AiActions
 from .desktop_commands import Commands
+from .desktop_connect import Connect
 from .desktop_desk import DeskActions
 from .desktop_pages import (
     AiPage,
@@ -93,7 +94,7 @@ def installed(*modules):
     return all(find_spec(name) is not None for name in modules)
 
 
-class Window(Sources, DeskActions, AiActions, Commands, QWidget):
+class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
     def __init__(self, lang=None):
         super().__init__()
         saved = self.saved()
@@ -170,6 +171,7 @@ class Window(Sources, DeskActions, AiActions, Commands, QWidget):
         self.draft = ""
         self.waiting = None
         self.waiting_kind = ""
+        self.linked = None
 
         self.build()
         self.set_budget(2000)
@@ -334,9 +336,10 @@ class Window(Sources, DeskActions, AiActions, Commands, QWidget):
         self.query.returnPressed.connect(self.submit)
         self.say(
             self.query.setPlaceholderText,
-            "Search or paste links",
-            "Поиск или ссылки",
+            "Search, links or docs:react.dev hooks",
+            "Поиск, ссылки или docs:react.dev hooks",
         )
+        self.build_sites()
         box.addWidget(self.query, 1)
         self.provider = Combo()
         self.provider.setMinimumWidth(168)
@@ -477,6 +480,7 @@ class Window(Sources, DeskActions, AiActions, Commands, QWidget):
         self.colors = LIGHT if light else DARK
         self.drawn = {}
         self.setStyleSheet(stylesheet(self.colors))
+        self.sites.popup().setStyleSheet(stylesheet(self.colors))
         for button, name, tone in self.icons:
             button.setIcon(self.icon(name, tone))
         for reader in self.readers:
