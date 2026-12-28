@@ -2,7 +2,7 @@
 
 import pytest
 
-from eye.compact import CUT, FLOOR, rank, render, shorter, tokens
+from eye.compact import CUT, FLOOR, rank, render, sentences, shorter, tokens
 from eye.read import Document
 
 FILLER = [f"Paragraph {i} describes gardens, music and the weather of spring." for i in range(60)]
@@ -31,6 +31,25 @@ def test_code_and_single_long_sentences_stay_whole():
     assert list(shorter("word " * 200)) == [("word " * 200)]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Свет (от др.-греч. φῶς — «свет», нем. Licht. Ср. лат. Lux) виден. Он быстрый.",
+        "А. С. Пушкин родился в 1799 г. в Москве. Он поэт.",
+        "J. R. R. Tolkien wrote it, e.g. in Oxford. It sold well.",
+        "It costs approx. five euros, i.e. little. Try it.",
+        "Yahoo! is a company (see p. 5. Also Note 2). It is old.",
+        "Use a map (see below. A list is slow. Try it! Then compare.",
+        "First: a) read. b) write. Then stop.",
+    ],
+)
+def test_a_sentence_goes_on_after_an_abbreviation_and_in_brackets(text):
+    ends = {"Он", "It", "Try", "A", "Then"}
+    parts = list(sentences(text))
+    assert " ".join(parts) == text and len(parts) == text.count("See") + (4 if "map" in text else 2)
+    assert all(part.split()[0] in ends for part in parts[1:])
+
+
 def test_a_heading_counts_for_the_text_below_it():
     answer = "Set the timeout as a number of seconds."
 
@@ -52,6 +71,11 @@ def test_a_heading_counts_for_the_text_below_it():
         ("кто такой Гагарин", "Ю\u0301рий Гага\u0301рин — первый человек в космосе."),
         ("what is a goroutine", "A goroutine is a lightweight thread."),
         ("What's photosynthesis", "In plants, photosynthesis is how light becomes food."),
+        ("что такое свет", "Свет[1] (от др.-греч. φῶς, лат. Lux (люкс)) — вид излучения."),
+        (
+            "что такое машинное обучение",
+            "Машинное обучение (англ. Machine learning) — класс методов.",
+        ),
     ],
 )
 def test_a_question_about_meaning_gets_the_definition(question, answer):
@@ -59,6 +83,14 @@ def test_a_question_about_meaning_gets_the_definition(question, answer):
     noise = [f"{name} appears in example {i}, {name} again." for i in range(30)]
     text = render([Document("T", "u", "text", [*noise[:8], answer, *noise[8:]])], question, 70).text
     assert answer in text
+
+
+def test_the_first_definition_counts_most():
+    answer = "A volcano is an opening in the crust of a planet."
+    later = [f"The volcano is number {i} on the list of the tallest mountains." for i in range(90)]
+    table = [f"Row {i} | {i * 7}" for i in range(80)]
+    rows = rank([*table, "The volcano - a photo", answer, *later], "what is a volcano")[0]
+    assert answer in [text for _, _, text in rows[:2]]
 
 
 def test_question_words_are_not_the_subject():

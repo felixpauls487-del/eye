@@ -11,17 +11,31 @@ from eye.read import Document
 @pytest.mark.parametrize(
     "block,expected",
     [
-        ("A. " + "b" * 596, ["A. " + "b" * 596]),
-        ("A. " + "b" * 597, ["A.", "b" * 597]),
+        ("Ab. " + "B" * 595, ["Ab. " + "B" * 595]),
+        ("Ab. " + "B" * 596, ["Ab.", "B" * 596]),
         ("x" * 239 + " " + "y" * 361, ["x" * 239 + " " + "y" * 360, "y"]),
         ("x" * 240 + " " + "y" * 360, ["x" * 240, "y" * 360]),
         ("😀" * 599 + "。\t音！\x1c文？  ", ["😀" * 599 + "。", "音！", "文？"]),
         ("я" * 600 + "\u2003 \t!" + "z" * 600, ["я" * 600, "!" + "z" * 599, "z"]),
         ("~~~\n" + "a. " * 800 + "\n~~~", ["~~~\n" + "a. " * 800 + "\n~~~"]),
-        ("A.\n" * 1000, ["A."] * 1000),
+        ("Ab.\n" * 1000, ["Ab."] * 1000),
+        ("A.\n" * 200, ["A.\n" * 199 + "A."]),
+        ("Ab (нем. Ab. Ab) г. Ab. ab. " + "Я" * 600, ["Ab (нем. Ab. Ab) г. Ab. ab.", "Я" * 600]),
         ("a" * 120_003, ["a" * 600] * 200 + ["aaa"]),
     ],
-    ids=["short", "exact", "239", "240", "unicode", "spaces", "code", "dense", "long"],
+    ids=[
+        "short",
+        "exact",
+        "239",
+        "240",
+        "unicode",
+        "spaces",
+        "code",
+        "dense",
+        "initials",
+        "brackets",
+        "long",
+    ],
 )
 def test_segment_boundaries(block, expected):
     assert list(compact.segments(block)) == expected
@@ -65,6 +79,23 @@ def test_native_matches_python(monkeypatch):
         "".join(rng.choice(vocabulary) * rng.randint(1, 650) for _ in range(8)) + "x" * 600
         for _ in range(50)
     ]
+    # Abbreviations, initials and brackets, near each other and far apart.
+    parts = [
+        "Ab. ",
+        "ab. ",
+        "г. ",
+        "Я.",
+        "(",
+        ") ",
+        "([",
+        "! ",
+        "？",
+        "\u2003",
+        "é",
+        "ǅ. ",
+        "x" * 290,
+    ]
+    blocks += ["".join(rng.choices(parts, k=400)) for _ in range(150)]
     doc = Document("Mixed", "stdin", "text", blocks[:3])
     pieces = [_native.segments(b) for b in blocks]
     result = compact.render([doc], "Café", 95)

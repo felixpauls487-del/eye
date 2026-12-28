@@ -23,6 +23,8 @@ UNDER = 0.5  # How much a focus word in the heading counts for the passages belo
 SECTION = 12  # How many passages below a heading still belong to it
 CUT = 300  # Longer paragraphs compete as groups of whole sentences
 FLOOR = 600  # Cutting a short page further loses answers and saves little
+NEAR = 300  # How many characters away a bracket still encloses the end of a sentence
+STOP = re.compile(r"[.!?。！？]\s+")
 # A page or answer number that every part of a passage needs, such as [p.3] or [a/231855 2024].
 MARK = re.compile(r"\[(?:p\.|a/)[^\]\n]{1,60}\] ")
 
@@ -77,6 +79,38 @@ def full(doc, index):
     return "\n".join([header(doc, index), *filter(None, doc.blocks)])
 
 
+def cased(char):
+    return char.islower() or char.isupper()
+
+
+def ends(text, stop, start):
+    """Whether the mark at stop ends a sentence, so that the next one begins at start.
+
+    It does not after an abbreviation, an initial or inside brackets. Rust has the same rules.
+    """
+    if start == len(text):
+        return True
+    if text[start].islower():
+        return False
+    if text[stop] == "." and cased(text[stop - 1 : stop]) and not cased(text[stop - 2 : stop - 1]):
+        return False
+    before, after = text[max(0, stop - NEAR) : stop], text[start : start + NEAR]
+    if before.rfind("(") <= before.rfind(")"):
+        return True
+    closed = after.find(")")
+    return closed < 0 or 0 <= after.find("(") < closed
+
+
+def sentences(text):
+    start = 0
+    for mark in STOP.finditer(text):
+        if ends(text, mark.start(), mark.end()):
+            yield text[start : mark.start() + 1]
+            start = mark.end()
+    if start < len(text):
+        yield text[start:]
+
+
 def segments(block):
     if len(block) < 600 or block.startswith("~~~"):
         yield block
@@ -84,7 +118,7 @@ def segments(block):
     if (pieces := _native.segments(block)) is not None:
         yield from pieces
         return
-    for sentence in re.split(r"(?<=[.!?。！？])\s+", block):
+    for sentence in sentences(block):
         start = 0
         while len(sentence) - start > 600:
             cut = sentence.rfind(" ", start + 240, start + 600)
@@ -103,7 +137,12 @@ MEANING = re.compile(
     r"\s*(?:what|who)(?:'s| is| are| was| were)\s+(?:an? |the )?(.+)|\s*(?:что|кто) (?:это )?так\w+\s+(.+)",
     re.I,
 )
-MEANS = r"\b[^.!?\n]{0,160}?(?:\s[—–-]\s|\b(?:is|are|was|were|это|является)\b)"
+# The origin of a word often stands between them in brackets, with abbreviations and dashes.
+ORIGIN = r"\((?:[^()\n]|\([^()\n]*\)){0,400}\)"
+MEANS = (
+    rf"\b(?:[^.!?()\n]|{ORIGIN}){{0,160}}?"
+    r"(?:\s[—–-]\s|\b(?:is|are|was|were|это|является)\b)"
+)
 
 
 def definition_of(focus):
@@ -121,7 +160,7 @@ def shorter(piece):
         return
     mark = found[0] if (found := MARK.match(piece)) else ""
     part = ""
-    for sentence in re.split(r"(?<=[.!?。！？])\s+", piece[len(mark) :]):
+    for sentence in sentences(piece[len(mark) :]):
         if part and len(part) + len(sentence) > CUT:
             yield mark + part
             part = ""
@@ -159,7 +198,7 @@ def rank(blocks, focus):
     scores = []
     hits = set()
     meaning = definition_of(focus)
-    above, title = 0, {}
+    above, title, defined = 0, {}, 0
     for i, (piece, terms) in enumerate(rows):
         own = {}
         for w in sorted(target):
@@ -184,8 +223,9 @@ def rank(blocks, focus):
             hits.add(i)
         if hit:
             hits.add(i)
-            # Articles define their subject at the beginning.
-            if meaning and i < 60 and meaning.match(STRESS.sub("", piece)):
+            # Articles define their subject first. One caption above it may look the same.
+            if meaning and defined < 2 and meaning.match(STRESS.sub("", piece)):
+                defined += 1
                 score += 12
         if hit and piece.startswith("~~~"):
             score += 3
