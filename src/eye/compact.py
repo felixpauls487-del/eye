@@ -11,12 +11,20 @@ import tiktoken
 
 from . import _native
 from .code import definition
-from .forms import MINOR, related
+from .forms import MINOR, related, subject
 from .net import EyeError
 from .read import Document
 
 WORD = re.compile(r"\w+", re.UNICODE)
+# Russian encyclopedias mark the stress in the first words of an article, which splits them.
+STRESS = re.compile("(?<=[аеёиоуыэюяіїє])[\u0300\u0301]", re.I)
 FORM = 0.6  # How much another form of a focus word counts next to an exact match
+UNDER = 0.5  # How much a focus word in the heading counts for the passages below it
+SECTION = 12  # How many passages below a heading still belong to it
+CUT = 300  # Longer paragraphs compete as groups of whole sentences
+FLOOR = 600  # Cutting a short page further loses answers and saves little
+# A page or answer number that every part of a passage needs, such as [p.3] or [a/231855 2024].
+MARK = re.compile(r"\[(?:p\.|a/)[^\]\n]{1,60}\] ")
 
 
 class Report(NamedTuple):
@@ -37,13 +45,18 @@ def tokens(text):
     return len(encoding().encode_ordinary(text))
 
 
+def fold(text):
+    """Text for comparing words."""
+    return STRESS.sub("", text).casefold()
+
+
 def words(text):
-    return {w for w in WORD.findall(text.casefold()) if len(w) > 1}
+    return {w for w in WORD.findall(fold(text)) if len(w) > 1}
 
 
 def topics(focus):
     """Focus words, including one-letter names such as C."""
-    return {w for w in WORD.findall(focus.casefold()) if len(w) > 1 or w not in MINOR}
+    return {w for w in WORD.findall(fold(focus)) if len(w) > 1 or w not in MINOR}
 
 
 def header(doc, index):
@@ -85,6 +98,38 @@ def segments(block):
             yield sentence[start:]
 
 
+# Questions that a definition answers, and the words between a name and its definition.
+MEANING = re.compile(
+    r"\s*(?:what|who)(?:'s| is| are| was| were)\s+(?:an? |the )?(.+)|\s*(?:что|кто) (?:это )?так\w+\s+(.+)",
+    re.I,
+)
+MEANS = r"\b[^.!?\n]{0,160}?(?:\s[—–-]\s|\b(?:is|are|was|were|это|является)\b)"
+
+
+def definition_of(focus):
+    """A pattern for the passage that defines the subject of a question, or None."""
+    if not (question := MEANING.match(focus)):
+        return None
+    name = WORD.findall(question[1] or question[2])[:1]
+    return re.compile(rf"\W*(?:\w+\W+){{0,3}}?{re.escape(name[0])}{MEANS}", re.I) if name else None
+
+
+def shorter(piece):
+    """Split a long paragraph after its sentences, so that one of them does not bring all others."""
+    if len(piece) < CUT or piece.startswith("~~~"):
+        yield piece
+        return
+    mark = found[0] if (found := MARK.match(piece)) else ""
+    part = ""
+    for sentence in re.split(r"(?<=[.!?。！？])\s+", piece[len(mark) :]):
+        if part and len(part) + len(sentence) > CUT:
+            yield mark + part
+            part = ""
+        part = f"{part} {sentence}" if part else sentence
+    if part:
+        yield mark + part
+
+
 def ranked(blocks, focus):
     return rank(blocks, focus)[0]
 
@@ -94,15 +139,16 @@ def rank(blocks, focus):
     seen = set()
     rows = []
     for block in blocks:
-        for piece in segments(block):
+        for piece in (part for segment in segments(block) for part in shorter(segment)):
             key = " ".join(piece.casefold().split())
             if key and key not in seen:
                 seen.add(key)
                 rows.append((piece, words(piece)))
     freq = Counter(w for _, terms in rows for w in terms)
-    target = topics(focus)
+    # "What" is rare in most texts. It would outweigh the subject of the question.
+    target = subject(topics(focus))
     # One-letter words count only when the focus asks for them.
-    found = [terms | (target & set(WORD.findall(piece.casefold()))) for piece, terms in rows]
+    found = [terms | (target & set(WORD.findall(fold(piece)))) for piece, terms in rows]
     exact = Counter(w for terms in found for w in terms & target)
     weights = {w: math.log1p(len(rows) / exact[w]) for w in target if exact[w]}
     forms = related(target, freq) if target else {}
@@ -112,24 +158,35 @@ def rank(blocks, focus):
             loose[w] = FORM * math.log1p(len(rows) / count)
     scores = []
     hits = set()
+    meaning = definition_of(focus)
+    above, title = 0, {}
     for i, (piece, terms) in enumerate(rows):
-        hit = 0
+        own = {}
         for w in sorted(target):
             if w in found[i]:
-                hit += weights[w]
+                own[w] = weights[w]
             elif w in loose and not forms[w].isdisjoint(terms):
-                hit += loose[w]
+                own[w] = loose[w]
+        hit = sum(own.values())
+        if heading(piece):
+            above, title = i, own
+        elif hit and i - above <= SECTION:
+            # The heading names the topic, and the text below often does not repeat it.
+            hit += UNDER * sum(value for w, value in title.items() if w not in own)
         lead = 2 / (1 + i * 0.35)
         detail = min(len(terms) / 18, 1)
         specificity = sum(math.log1p(len(rows) / freq[w]) for w in sorted(terms)) / max(
             1, len(terms)
         )
         score = hit * 6 + lead + detail + 0.12 * specificity
-        if focus and focus.casefold() in piece.casefold():
+        if focus and fold(focus) in fold(piece):
             score += 10
             hits.add(i)
         if hit:
             hits.add(i)
+            # Articles define their subject at the beginning.
+            if meaning and i < 60 and meaning.match(STRESS.sub("", piece)):
+                score += 12
         if hit and piece.startswith("~~~"):
             score += 3
             # The place that defines a name explains more than the places that use it.
@@ -224,7 +281,7 @@ def excerpt(doc, index, limit, focus, selection=None):
     if remaining < 3:
         return ""
     chosen = []
-    target = topics(focus)
+    target = subject(topics(focus))
     if selection is not None:
         if key not in selection.ranking:
             selection.ranking[key] = rank(doc.blocks, focus)
@@ -269,7 +326,7 @@ def render(docs, focus="", budget=None, unlimited=False, *, selection=None):
     if unlimited:
         budget = before
     elif budget is None:
-        budget = min(1200, max(256 * len(docs), math.ceil(before * 0.25)))
+        budget = min(1200, max(FLOOR, 256 * len(docs), math.ceil(before * 0.25)))
     if before <= budget:
         output = originals
         used = docs

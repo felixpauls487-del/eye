@@ -44,11 +44,23 @@ python examples/benchmark.py
 
 An anchor is a preselected substring such as `brew install` or `TaskGroup`. The [script](../examples/benchmark.py) contains the queries, source URLs, phrases and exact checks. This checks presence only. Excerpts can omit negations, qualifications and context. A human or model answering questions from these excerpts could still make mistakes.
 
+## Does the answer survive?
+
+Fewer tokens help only if the answer is still there. [Another script](../examples/answers.py) asks 53 pages one question each and looks for a known part of the answer. The questions are worded like those of a person, not like the page. The settings were chosen on half of them, and the other half confirmed the gain. Live run on 2026-12-28:
+
+| Budget | Before | Now | Tokens per page |
+| --- | ---: | ---: | ---: |
+| automatic | 41 of 53 | 47 of 53 | 1,055 |
+| 700 | 43 of 53 | 45 of 53 | 669 |
+| 300 | 31 of 53 | 36 of 53 | 291 |
+
+Long paragraphs now compete as groups of two or three sentences, a heading counts for the text below it, and short pages are no longer cut below 600 tokens. Words such as "what" no longer count as the subject, and a question like "what is X" prefers the passage that defines it. Most of the remaining misses use other words than the page: "send cookies" does not find `Access-Control-Allow-Credentials`. Ask with the terms of the page, or raise the budget.
+
 ## Selection
 
 1. Extract paragraphs, lists, code and tables. Normalize whitespace outside code.
-2. For an ordinary read, target 25% of the extracted token count, with a floor of 256 tokens per document and a ceiling of 1,200 tokens for the batch. Keep small inputs intact. The bundled demo uses a fixed budget of 42.
-3. Deduplicate passages while compacting, prioritize matching terms, their other word forms at a lower weight, exact phrases, early content, and relevant code, then restore source order. A long first passage can be clipped around a match. With a focus, eye stops when the matching passages run out. It adds only their context: the line above, the text or code below, and the section under a matching heading. If nothing matches, it selects as it does without a focus.
+2. For an ordinary read, target 25% of the extracted token count, with a floor of 600 tokens, or 256 per document, and a ceiling of 1,200 tokens for the batch. Keep small inputs intact. The bundled demo uses a fixed budget of 42.
+3. Deduplicate passages while compacting, split long paragraphs after their sentences, prioritize matching terms, their other word forms at a lower weight, terms in the heading above, exact phrases, early content, and relevant code, then restore source order. A long first passage can be clipped around a match. With a focus, eye stops when the matching passages run out. It adds only their context: the line above, the text or code below, and the section under a matching heading. If nothing matches, it selects as it does without a focus.
 4. Count the final text again. An explicit `--budget` applies to the whole batch. It is a limit, not a target, so an answer can be much shorter. Very small budgets can omit sources or fail if even one citation and excerpt cannot fit.
 
 The percentage measures the change in document tokens. It does not predict total conversation cost, network traffic or the behavior of a different tokenizer. In JSON mode the budget covers the `text` field only. Pass that field to your model.

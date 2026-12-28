@@ -25,6 +25,11 @@ COMMON = frozenset(
     "тебя тем теперь тех том тоже той только тому тот тут уже хотя часто чем через чего чем что "
     "чтобы чуть эта эти этих это этого этой этом этому этот эту".split()
 )
+# Short words of a question. Like COMMON, they say nothing about its subject.
+SMALL = frozenset(
+    "an as at be by do if in is it my no of on or so to up us we во да до за из ко ли на не ни но об "
+    "от по со то уж это такое".split()
+)
 VOWEL = re.compile("[aeiouy]")
 # The shortest stem wins, so the longest ending is removed.
 RUSSIAN = re.compile(
@@ -78,6 +83,11 @@ def keys(word):
         if "а" <= word[0] <= "я" or word[0] == "ё":
             return frozenset(russian(word))
     return frozenset((word,))
+
+
+def subject(words):
+    """The words that name the subject of a question, or all of them when nothing else is left."""
+    return words - COMMON - SMALL or words
 
 
 def related(target, vocabulary):
