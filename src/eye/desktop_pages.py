@@ -13,17 +13,20 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QPushButton,
     QScrollArea,
     QSizePolicy,
     QSlider,
     QSpinBox,
     QStackedWidget,
+    QVBoxLayout,
     QWidget,
 )
 
-from . import __version__, _native
+from . import __version__, _native, clients
 from .changes import Review
 from .desk import TASKS
+from .desktop_connect import CLIENTS
 from .desktop_theme import mark
 from .desktop_widgets import (
     COLUMN,
@@ -42,6 +45,35 @@ from .desktop_widgets import (
     row,
 )
 from .intake import MAX_SOURCES, Source
+
+# What the top bar understands besides a query: text on the page, text for the bar, meaning.
+SAMPLES = (
+    (
+        "docs:react.dev hooks",
+        "docs:react.dev hooks",
+        "Find a page in the documentation of a site",
+        "Найти страницу в документации сайта",
+    ),
+    (
+        "pypi:httpx npm:zod",
+        "pypi:httpx npm:zod",
+        "Versions and dependencies of packages",
+        "Версии и зависимости пакетов",
+    ),
+    (
+        "gh:pallets/flask",
+        "gh:pallets/flask",
+        "A README. Links to files and pull requests work",
+        "README, а по ссылке файл или pull request",
+    ),
+    (
+        "stackoverflow.com/questions/…",
+        "https://stackoverflow.com/questions/231767",
+        "A question with its best answers",
+        "Вопрос вместе с лучшими ответами",
+    ),
+    ("yt:rfscVS0vtbw", "yt:rfscVS0vtbw", "Captions of a video", "Субтитры видео"),
+)
 
 
 class Combo(ArrowBox, QComboBox):
@@ -78,7 +110,7 @@ class SearchPage(QWidget):
         self.stack = QStackedWidget()
         column(self).addWidget(self.stack)
 
-        home, inner = centered(560)
+        home, inner = centered(680)
         box = column(inner, 9, (20, 20, 20, 20))
         box.addStretch(3)
         self.logo = label(box)
@@ -95,13 +127,26 @@ class SearchPage(QWidget):
             "Файлы можно бросить в любое место окна.",
         )
         box.addSpacing(14)
-        for icon, en, ru, action in (
-            ("file", "Open files", "Открыть файлы", w.choose),
-            ("spark", "Open the sample article", "Открыть пример статьи", w.demo),
-            ("ai", "Set up an AI profile", "Настроить профиль ИИ", lambda: w.go("ai")),
-            ("search", "All commands", "Все команды", w.open_palette),
+        for pair in (
+            (
+                ("file", "Open files", "Открыть файлы", w.choose),
+                ("spark", "Open the sample article", "Открыть пример статьи", w.demo),
+            ),
+            (
+                ("ai", "Set up an AI profile", "Настроить профиль ИИ", lambda: w.go("ai")),
+                ("search", "All commands", "Все команды", w.open_palette),
+            ),
         ):
-            w.button(box, en, ru, action, "action", icon)
+            line = row(box, 9)
+            for icon, en, ru, action in pair:
+                w.button(line, en, ru, action, "action", icon)
+                line.setStretch(line.count() - 1, 1)
+        box.addSpacing(16)
+        w.say(label(box, "section").setText, "You can also type", "Ещё можно ввести")
+        rows = QVBoxLayout()
+        rows.setSpacing(1)
+        box.addLayout(rows)
+        self.samples = [self.sample(rows, *item) for item in SAMPLES]
         box.addStretch(4)
         self.stack.addWidget(home)
 
@@ -134,6 +179,27 @@ class SearchPage(QWidget):
         )
         self.open = w.button(foot, "Open", "Открыть", w.open_hits, "primary")
         self.stack.addWidget(page)
+
+    def sample(self, box, shown, text, en, ru):
+        """An example that goes to the top bar, where it can be changed before Enter."""
+        w = self.w
+        button = QPushButton()
+        button.setObjectName("sample")
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda checked=False: w.begin(text))
+        line = row(None, 12, (8, 0, 8, 0))
+        button.setLayout(line)
+        code = label(line, "code")
+        code.setText(shown)
+        code.setFixedWidth(232)
+        about = label(line, "muted")
+        line.setStretch(1, 1)
+        for part in (code, about):
+            part.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        w.say(about.setText, en, ru)
+        w.say(button.setAccessibleName, f"{shown}. {en}", f"{shown}. {ru}")
+        box.addWidget(button)
+        return button
 
     def show_hits(self):
         w = self.w
@@ -873,6 +939,38 @@ class SettingsPage(QWidget):
         )
 
         box.addSpacing(10)
+        w.say(label(box, "section").setText, "Connect to AI programs", "Подключение к ИИ")
+        w.say(
+            label(box, "muted", True).setText,
+            "The program can then search and read pages with eye itself. It gets no access to "
+            "your files, the desk or the keys.",
+            "Программа сможет сама искать и читать страницы через eye. Доступа к вашим файлам, "
+            "столу и ключам она не получит.",
+        )
+        self.links = {}
+        for name, en, ru in (
+            ("claude-code", "For all your projects", "Для всех проектов"),
+            ("cursor", "For all your projects", "Для всех проектов"),
+            ("vscode", "For one project folder", "Для одной папки с проектом"),
+        ):
+            self.links[name] = button = QPushButton()
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda checked=False, name=name: w.link_client(name))
+            title = CLIENTS[name][0]
+            self.option(box, title, title, button, en, ru)
+        self.entry = QPushButton()
+        self.entry.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.entry.clicked.connect(lambda checked=False: w.copy_entry())
+        self.option(
+            box,
+            "Another program",
+            "Другая программа",
+            self.entry,
+            "An entry for its MCP settings",
+            "Запись для её настроек MCP",
+        )
+
+        box.addSpacing(10)
         w.say(label(box, "section").setText, "Optional readers", "Дополнительное чтение")
         self.ocr = self.status(box, "Scanned PDFs", "Сканы в PDF")
         self.render = self.status(box, "Pages with JavaScript", "Страницы с JavaScript")
@@ -930,6 +1028,17 @@ class SettingsPage(QWidget):
         self.limit.blockSignals(True)
         self.limit.setValue(w.limit)
         self.limit.blockSignals(False)
+        if w.linked is None:
+            w.linked = {name for name in CLIENTS if clients.linked(name)}
+        idle = "connect" not in w.jobs
+        for name, button in self.links.items():
+            words = ("Connected", "Подключено") if name in w.linked else ("Connect", "Подключить")
+            if name == "vscode" and name not in w.linked:
+                words = ("Choose folder", "Выбрать папку")
+            button.setText(w.t(*words))
+            button.setEnabled(idle)
+        self.entry.setText(w.t("Copy", "Копировать"))
+        self.entry.setEnabled(idle)
         for name, target in (("ocr", self.ocr), ("render", self.render)):
             target.setText(
                 w.t("Available", "Доступно")

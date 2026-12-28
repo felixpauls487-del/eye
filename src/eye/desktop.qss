@@ -106,6 +106,14 @@ QPushButton#action { background: @surface; border: 1px solid @line; border-radiu
 QPushButton#action:hover { border-color: @accent; background: @hover; }
 QPushButton#action:focus { border-color: @accent; }
 
+QPushButton#sample { background: transparent; border: 1px solid transparent; border-radius: 8px; min-height: 32px; }
+QPushButton#sample:hover { background: @hover; }
+QPushButton#sample:focus { border-color: @accent; }
+QLabel#code { color: @accent; font-family: "Cascadia Mono", Consolas, Menlo, monospace; font-size: 13px; }
+QListView#sites { background: @raised; border: 1px solid @strong; color: @text; outline: 0; padding: 4px; }
+QListView#sites::item { min-height: 30px; padding: 0 8px; border-radius: 5px; }
+QListView#sites::item:selected, QListView#sites::item:hover { background: @soft; color: @accent; }
+
 QTextEdit { border: 0; background: transparent; color: @body; selection-background-color: @select; selection-color: @text; }
 QListWidget { border: 0; outline: 0; background: transparent; }
 QListWidget#commands::item { padding: 0 10px; border-radius: 7px; min-height: 36px; color: @text; }

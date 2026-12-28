@@ -69,6 +69,12 @@ def test_vscode_writes_the_file_of_the_current_folder(fake):
     }
 
 
+def test_vscode_can_use_another_folder(fake):
+    clients.setup("vscode", folder=str(fake / "my project"))
+    assert (fake / "my project" / ".vscode" / "mcp.json").exists()
+    assert not (fake / ".vscode").exists()
+
+
 @pytest.mark.parametrize("text", ["", "\ufeff{}", '\ufeff{"servers": {}}'])
 def test_empty_files_and_byte_order_marks_are_fine(fake, text):
     path = write(fake / ".vscode" / "mcp.json", text)
@@ -206,6 +212,21 @@ def test_only_this_eye_reports_a_version(monkeypatch, out, version):
 
 def test_a_program_that_does_not_start_has_no_version(tmp_path):
     assert clients.installed_version(str(tmp_path / "missing")) == ""
+
+
+def test_an_existing_connection_is_recognized(fake, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(fake / "claude"))
+    assert not any(map(clients.linked, clients.CLIENTS))
+    program = write(fake / "eye.exe", "")
+    program.chmod(0o755)
+    entry = json.dumps({"mcpServers": {"eye": {"command": str(program)}}})
+    write(fake / "home" / ".cursor" / "mcp.json", entry)
+    write(fake / "claude" / ".claude.json", entry)
+    assert [clients.linked(name) for name in clients.CLIENTS] == [True, True, False]
+    program.unlink()
+    assert not clients.linked("cursor"), "the program was moved"
+    write(fake / "home" / ".cursor" / "mcp.json", "{ // mine")
+    assert not clients.linked("cursor")
 
 
 def test_unknown_client_is_refused():

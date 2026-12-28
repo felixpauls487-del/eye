@@ -1,5 +1,6 @@
 """Distribute Qt as replaceable shared libraries, separately from eye.exe."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -40,6 +41,25 @@ def verify_window(path):
         if proc.poll() is None:
             proc.terminate()
             proc.wait(timeout=10)
+
+
+def verify_agents(path):
+    """The program has no console, but AI clients talk to it through pipes."""
+    requests = (
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    )
+    reply = subprocess.run(
+        [path, "--mcp"],
+        input="".join(json.dumps(request) + "\n" for request in requests),
+        capture_output=True,
+        encoding="utf-8",
+        timeout=60,
+        check=True,
+    )
+    tools = json.loads(reply.stdout.splitlines()[1])["result"]["tools"]
+    assert {tool["name"] for tool in tools} == {"eye_search", "eye_read", "eye_changes"}
+    print("Verified agent tools of the packaged desktop")
 
 
 if __name__ == "__main__":
@@ -96,5 +116,6 @@ if __name__ == "__main__":
         encoding="utf8",
     )
     verify_window(folder / "Eye-Desktop.exe")
+    verify_agents(folder / "Eye-Desktop.exe")
     archive = shutil.make_archive("dist/eye-desktop-windows-x64", "zip", "dist", name)
     print("Packaged", archive, version, qt)
