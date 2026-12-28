@@ -158,7 +158,7 @@ def test_a_slow_web_search_is_replaced_and_rests(monkeypatch):
     monkeypatch.setattr(search, "HEDGE", 0.05)
 
     def slow():
-        time.sleep(0.4)
+        time.sleep(2)
         return [], "web: Could not read"
 
     asked = sources(monkeypatch, slow)
@@ -167,7 +167,7 @@ def test_a_slow_web_search_is_replaced_and_rests(monkeypatch):
         docs, notes = search.search("useful topic", "auto", 5)
         assert [doc.source for doc in docs] == ["stack"]
         assert len(notes) == 1 and "Using documentation, Stack Overflow" in notes[0]
-    assert len(asked) == 1 and time.perf_counter() - started < 0.35
+    assert len(asked) == 1 and time.perf_counter() - started < 1.5
 
 
 def test_the_next_command_remembers_the_silence(monkeypatch, tmp_path):

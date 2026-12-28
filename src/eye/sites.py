@@ -39,6 +39,8 @@ TOPICS = {
     "openai": "developers.openai.com",
     "mcp": "modelcontextprotocol.io",
 }
+# For the list that the desktop offers after docs:
+SITES = tuple(dict.fromkeys((*TOPICS.values(), "svelte.dev/docs/svelte", "ai.pydantic.dev")))
 
 
 def known(query):

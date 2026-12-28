@@ -3,7 +3,7 @@
 from PySide6.QtCore import QStringListModel, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QCompleter, QFileDialog
 
-from . import clients, llms
+from . import clients, llms, sites
 
 # Name, and what to do after connecting.
 CLIENTS = {
@@ -70,7 +70,7 @@ class Connect:
     def offer_sites(self, text):
         """Only docs: opens the list, so an ordinary query is never disturbed."""
         part = text.removeprefix(llms.PREFIX).casefold()
-        found = [llms.PREFIX + site for site in llms.SITES if part in site]
+        found = [llms.PREFIX + site for site in sites.SITES if part in site]
         if not text.startswith(llms.PREFIX) or " " in text or text in found:
             found = []
         self.query.setCompleter(self.sites if found else None)
