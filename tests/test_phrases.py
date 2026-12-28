@@ -10,6 +10,7 @@ from eye.llms import EXAMPLE
 from eye.packages import EXAMPLES
 from eye.phrases import explain, explain_terminal
 from eye.read import THIN
+from eye.search import OFFER, OWN
 
 # Messages for programs, developers or commands that the desktop never runs.
 SKIP = {"--pages needs a PDF URL, --file or stdin", "For a local document use eye --file PATH"}
@@ -73,6 +74,14 @@ def test_terminal_translation(message):
 )
 def test_terminal_hints(message, expected):
     assert explain_terminal(message) == expected
+
+
+def test_the_offer_of_a_wider_search():
+    note = f"web: DuckDuckGo unavailable. {OWN}. {OFFER}"
+    assert explain_terminal(note).endswith("введите /keenable")
+    for ru, place in ((True, "в настройках"), (False, "in Settings")):
+        assert explain(note, ru).endswith(place) and "--" not in explain(note, ru)
+    assert "Использую Keenable" in explain("web: DuckDuckGo is slow. Using Keenable", True)
 
 
 def test_page_without_content():

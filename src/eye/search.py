@@ -17,9 +17,9 @@ from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
-from . import cache, llms, sites
+from . import cache, llms, markdown, sites
 from .compact import WORD, fold
-from .forms import COMMON, SMALL, related
+from .forms import COMMON, SMALL, keys, related
 from .net import EyeError, check_url, get
 from .read import Document, clean, feed
 from .social import reddit, reddit_host, youtube
@@ -30,6 +30,17 @@ FILLER = frozenset(
     "такое простыми словами просто объясни основы против explain explained meaning tutorial basics "
     "vs versus".split()
 )
+# What a person wants to do with the topic. Alone these words say nothing about it.
+ACTIONS = frozenset(
+    key
+    for word in (
+        "best better buy cheap choose create find fix free get good learn make pick start use "
+        "way бесплатно болит быстро выбирать выбрать делать начать лучше лучший найти настроить "
+        "научиться недорого оформить подключить получить починить приготовить работает самый "
+        "сделать скачать создать удалить установить цена"
+    ).split()
+    for key in keys(word)
+)
 # When the web search does not answer, start the others after a second and stop asking for a while.
 HEDGE = 1
 PATIENCE = 2
@@ -38,6 +49,10 @@ FALLBACK = ("docs", "stack", "mdn", "wiki", "hn", "github")
 # How likely each source answers a question that its title matches.
 TRUST = {"docs": 1.5, "stack": 0.8, "mdn": 0.7, "wiki": 0.6, "hn": 0.2}
 silent_until = 0.0
+OWN = "Using documentation, Stack Overflow, MDN, Wikipedia, Hacker News and GitHub"
+OFFER = "To search the whole web, turn on Keenable: eye --keenable on"
+CONSENT = "keenable-allowed"
+MARKS = re.compile(r"(?:^|(?<=\s))#{1,6}\s|\*\*")  # Headings and bold text in excerpts
 
 
 def subject(query):
@@ -51,6 +66,43 @@ def topic(query):
     words = [w for w in query.split() if w.casefold() not in FILLER]
     keep = [i for i, w in enumerate(words) if wanted & set(WORD.findall(w.casefold()))]
     return " ".join(words[keep[0] : keep[-1] + 1]) if keep else query
+
+
+def named(query):
+    """The words that name a thing, or all of them for a query without any."""
+    words = subject(query)
+    return {word for word in words if keys(word).isdisjoint(ACTIONS)} or words
+
+
+def agreed():
+    """Whether a person has allowed eye to send queries to Keenable."""
+    try:
+        return (cache.state_root() / CONSENT).is_file()
+    except OSError:
+        return False
+
+
+def agree(on):
+    """Remember the answer on this computer."""
+    path = cache.state_root() / CONSENT
+    try:
+        if on:
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            path.touch()
+        else:
+            path.unlink(missing_ok=True)
+    except OSError as exc:
+        raise EyeError("Cannot save the choice. Check EYE_STATE_DIR") from exc
+
+
+def keenable(query, limit):
+    """The whole web, without a key. The service keeps queries, so a person has to agree first."""
+    params = {"query": query, "max_results": limit, "keenable_title": "eye"}
+    data = get("https://api.keenable.ai/v1/search/public?" + urlencode(params)).json()
+    for item in data["results"]:
+        text = markdown.inline(item.get("snippet") or "", lambda title, _: title)
+        text = MARKS.sub("", text)
+        yield item["title"], item["url"], shorten(text, 240, placeholder="…")
 
 
 def web(query, limit):
@@ -114,9 +166,12 @@ def mdn(query, limit):
 
 def wiki(query, limit):
     lang = "ru" if RUSSIAN.search(query) else "en"
+    wanted = named(query)
+    # An encyclopedia knows bicycles, not how to choose one.
+    words = " ".join(w for w in topic(query).split() if wanted & set(WORD.findall(w.casefold())))
     data = get(
         f"https://{lang}.wikipedia.org/w/rest.php/v1/search/page?"
-        + urlencode({"q": topic(query), "limit": limit})
+        + urlencode({"q": words or topic(query), "limit": limit})
     ).json()
     for item in data["pages"]:
         url = f"https://{lang}.wikipedia.org/wiki/" + quote(item["key"])
@@ -247,7 +302,9 @@ PROVIDERS = ("auto", *FREE, "all", "brave")
 
 
 def collect(name, query, limit, again=True):
-    provider = {**FREE, "brave": brave, "reddit-index": reddit_links}[name]
+    special = {"brave": brave, "keenable": keenable, "reddit-index": reddit_links}
+    provider = {**FREE, **special}[name]
+    source = "web" if name == "keenable" else name
     docs = []
     try:
         for title, url, body in provider(query, limit):
@@ -255,7 +312,7 @@ def collect(name, query, limit, again=True):
                 check_url(url)
             except EyeError:
                 continue
-            docs.append(Document(plain(title or url), url, name, [plain(body or "")]))
+            docs.append(Document(plain(title or url), url, source, [plain(body or "")]))
             if len(docs) >= limit:
                 break
     except EyeError as exc:
@@ -292,13 +349,15 @@ def matched(target, text):
 
 def rank(query, docs):
     """Results that share the words of the query, best first and from different sources."""
-    target = subject(query)
+    target, wanted = subject(query), named(query)
     name = sites.known(query)[1]
     rows = []
     for doc in docs:
         path = unquote(urlsplit(doc.url).path).replace("-", " ")
         head = matched(target, f"{doc.title} {path} {name if doc.source == 'docs' else ''}")
-        rows.append((doc, head, head | matched(target, " ".join(doc.blocks))))
+        every = head | matched(target, " ".join(doc.blocks))
+        if every & wanted:
+            rows.append((doc, head, every))
     count = Counter(word for _, _, every in rows for word in every)
     # A word that few results have says more about them. One that nobody has says nothing.
     weight = {word: math.log1p(len(rows) / count[word]) for word in count}
@@ -355,6 +414,22 @@ def fallback(query, limit):
     return found[:limit], [note for _, note in results if note]
 
 
+def instead(query, limit):
+    """Results without DuckDuckGo, what went wrong and where they come from."""
+    trouble = []
+    if agreed():
+        docs, note = collect("keenable", query, limit)
+        if docs:
+            return docs, [], "Using Keenable"
+        trouble.append(note)
+    docs, notes = fallback(query, limit)
+    return (
+        docs,
+        trouble + notes,
+        f"Keenable did not answer. {OWN}" if trouble else f"{OWN}. {OFFER}",
+    )
+
+
 def automatic(query, limit):
     """The web search, or everything else when it is slow, blocked or empty."""
     global silent_until
@@ -370,8 +445,8 @@ def automatic(query, limit):
                     return docs, []
             except Late:
                 note = "web: DuckDuckGo is slow"
-        second = pool.submit(fallback, query, limit)
-        docs, trouble = second.result()
+        second = pool.submit(instead, query, limit)
+        docs, trouble, used = second.result()
         if first and first.done() and first.result()[0]:
             return first.result()[0], []
         # An empty answer is an answer. Only a slow or blocked search gets a pause.
@@ -380,7 +455,7 @@ def automatic(query, limit):
             cache.mark("web-silent")
     finally:
         pool.shutdown(wait=False)
-    note += ". Using documentation, Stack Overflow, MDN, Wikipedia, Hacker News and GitHub"
+    note += f". {used}"
     if not docs:
         raise EyeError(" | ".join([note, *trouble]))
     return docs, [note]

@@ -955,6 +955,9 @@ class EyeApp(App):
                 self.marked.clear()
             elif cmd == "/lang":
                 return self.action_language()
+            elif cmd == "/keenable":
+                self.session.keenable(arg, self.ru)
+                return self.reveal()
             elif cmd == "/accept":
                 self.session.command(line)
                 self.reveal()

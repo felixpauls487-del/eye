@@ -6,10 +6,12 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, _native, cache, clients, engine
+from . import __version__, _native, cache, clients, engine, search
 from .engine import View
+from .menu import language
 from .net import EyeError
 from .pdf import page_range
+from .phrases import about_keenable
 from .read import clean, read_file, read_input
 from .search import PROVIDERS
 from .terminal import Terminal
@@ -125,6 +127,11 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
         dest="print_only",
         action="store_true",
         help="with --setup: show the settings without writing them",
+    )
+    p.add_argument(
+        "--keenable",
+        choices=("on", "off"),
+        help="search the whole web when DuckDuckGo has no quick answer (asks first)",
     )
     p.add_argument("--demo", action="store_true", help="read a bundled sample")
     backend = " (Rust)" if _native.available() else ""
@@ -293,6 +300,30 @@ def show_agents(args, ui):
         ui.agents(items, ru=args.lang == "ru")
 
 
+def choose_keenable(args):
+    """Turn the search on only when a person says so. A program cannot answer for them."""
+    if args.target:
+        raise EyeError("Use --keenable on or --keenable off without a query")
+    if args.keenable == "off":
+        search.agree(False)
+        print("Keenable is off")
+        return
+    ru = (args.lang or language()) == "ru"
+    print("\n\n".join(about_keenable(ru)) + "\n")
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise EyeError("Run eye --keenable on in a terminal, a person has to agree")
+    answer = input("Включить? [д/Н] " if ru else "Turn it on? [y/N] ").strip().casefold()
+    if answer not in {"y", "yes", "д", "да"}:
+        print("Не включено" if ru else "Not turned on")
+        return
+    search.agree(True)
+    print(
+        "Включено. Выключить: eye --keenable off"
+        if ru
+        else "On. To turn it off: eye --keenable off"
+    )
+
+
 def run(args, ui, p):
     if args.print_only and not args.setup:
         raise EyeError("Use --print with --setup")
@@ -301,6 +332,8 @@ def run(args, ui, p):
             raise EyeError("--setup takes no address. For VS Code, run it in the project folder")
         print(clients.setup(args.setup, dry_run=args.print_only))
         return
+    if args.keenable:
+        return choose_keenable(args)
     if args.desktop and args == p.parse_args(
         ["--desktop", *(["--lang", args.lang] if args.lang else []), "--", *args.target]
     ):

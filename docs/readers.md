@@ -4,7 +4,7 @@
 
 | Source | What it returns |
 | --- | --- |
-| `auto` | DuckDuckGo first. If it finds nothing or takes longer than a second, `docs`, `stack`, `mdn`, `wiki`, `hn` and `github` in parallel, best matches first |
+| `auto` | DuckDuckGo first. If it finds nothing or takes longer than a second, `docs`, `stack`, `mdn`, `wiki`, `hn` and `github` in parallel, best matches first. With your permission, [Keenable](#the-whole-web-without-duckduckgo) instead |
 | `web` | DuckDuckGo HTML only |
 | `docs` | Pages from the [documentation](#documentation-sites) of a technology named in the query, such as `react hooks`. Knows about 30 technologies |
 | `mdn` | MDN articles about HTML, CSS, JavaScript and HTTP |
@@ -24,7 +24,20 @@ Queries are sent to the named providers, without words around the topic such as 
 
 `auto` and `all` rank results by the words of the query. Rare words and words in titles count more, and results from different sources share the first places. `auto` drops results without these words. When DuckDuckGo does not answer, the terminal, the desktop and the MCP server skip it for ten minutes.
 
-On 2026-12-28 we tried 26 everyday queries that the ranking had not seen, on a network where DuckDuckGo does not answer. The expected page came first for 20 of them and was among the first five for 25. Before the change it was 7 and 8. An answer took less than a second instead of five.
+### The whole web without DuckDuckGo
+
+DuckDuckGo often asks programs to solve a picture puzzle. eye does not get around it. The sources above know programming and facts, but few recipes, shops or instructions. A result that shares only a word such as "choose" with your query is dropped, so an everyday question may find nothing.
+
+[Keenable](https://keenable.ai) searches the whole web without a key or an account. It is off until you turn it on.
+
+```sh
+eye --keenable on    # shows what is sent, then asks
+eye --keenable off
+```
+
+In the terminal reader type `/keenable`. eye still asks DuckDuckGo first. Your query goes to Keenable when DuckDuckGo finds nothing, is unavailable or takes longer than a second. After a failure eye skips DuckDuckGo for ten minutes, and queries go to Keenable at once. Keenable receives your query and IP address, keeps them for a time it does not state and may use them to improve and train its products. Its [terms](https://keenable.ai/terms) apply. The choice is a file named `keenable-allowed` in the folder of your snapshots. The MCP server follows it and cannot change it.
+
+On 2026-12-28 we tried 26 queries about programming and facts that the ranking had not seen, on a network where DuckDuckGo does not answer. The expected page came first for 20 of them and was among the first five for 25. Before the change it was 7 and 8. An answer took less than a second instead of five.
 
 Public services can be slow, rate-limited or unavailable. Aggregator links may lead to a consent page. A failed `--open` retains its search snippet and adds a warning.
 

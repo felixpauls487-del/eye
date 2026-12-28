@@ -26,6 +26,7 @@ COMMANDS = (
     ("/reset", "Forget this agent's dialogue", "Забыть диалог с агентом"),
     ("/demo", "Try the sample article", "Открыть пример статьи"),
     ("/source ", "Choose a search provider", "Выбрать источник поиска"),
+    ("/keenable", "Search the whole web", "Искать по всему интернету"),
     ("/budget ", "Set a token limit", "Задать лимит токенов"),
     ("/batch ", "Open files and URLs", "Открыть файлы и ссылки"),
     ("/changes", "Review changes", "Показать изменения"),
