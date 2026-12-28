@@ -538,6 +538,13 @@ TERMINAL = tuple(
 KEENABLE = "https://keenable.ai/terms"
 
 
+def keenable_scope(ru):
+    """Who follows the choice. The desktop says this in its own words."""
+    if ru:
+        return "Выбор действует для окна, терминала и подключённых к eye программ с ИИ."
+    return "The choice covers the window, the terminal and AI programs connected to eye."
+
+
 def about_keenable(ru):
     """What a person agrees to. The desktop, the terminal and the command line show the same."""
     if ru:

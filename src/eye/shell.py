@@ -10,7 +10,7 @@ from .compact import Report
 from .engine import View
 from .intake import PATH, batch, copy_text, split_drop
 from .net import EyeError
-from .phrases import KEENABLE, about_keenable
+from .phrases import KEENABLE, about_keenable, keenable_scope
 from .read import Document, read_file
 from .search import PROVIDERS
 from .terminal import DIM
@@ -113,7 +113,9 @@ class Session:
         # The facts come before the command, and a small budget must not hide them.
         full, self.full = self.full, True
         try:
-            page = Document("Keenable", KEENABLE, "text", [*about_keenable(ru), state])
+            page = Document(
+                "Keenable", KEENABLE, "text", [*about_keenable(ru), keenable_scope(ru), state]
+            )
             self.display(View([page]))
         finally:
             self.full = full

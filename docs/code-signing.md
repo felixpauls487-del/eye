@@ -21,7 +21,7 @@ Every change comes through a pull request. The approver confirms each release by
 
 eye has no telemetry and no account. It connects to other systems only for these actions:
 
-- **Search** sends your query to the selected search providers.
+- **Search** sends your query to the selected search providers. Keenable receives it only after you have turned it on. It keeps the query and your IP address and may use them to train its products.
 - **Opening a link** contacts that site and the sites it redirects to.
 - **Asking a model** sends your question and the selected text to the address you set up. The desktop shows a preview first. In the terminal, `--ask` sends it directly.
 - **Rendering a page** with `--render` opens it in a hidden browser, which also loads scripts and styles from the same site.

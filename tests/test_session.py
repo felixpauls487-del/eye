@@ -71,6 +71,7 @@ def test_keenable_in_the_reader():
     session = Session(budget=40)
     assert session.command("/keenable")
     assert "accept the terms" in session.current.report.text and not session.full
+    assert "AI programs connected to eye" in session.current.report.text
     assert (
         "It is off" in session.current.report.text and "IP address" in session.current.report.text
     )

@@ -11,7 +11,7 @@ from .engine import View
 from .menu import language
 from .net import EyeError
 from .pdf import page_range
-from .phrases import about_keenable
+from .phrases import about_keenable, keenable_scope
 from .read import clean, read_file, read_input
 from .search import PROVIDERS
 from .terminal import Terminal
@@ -309,7 +309,7 @@ def choose_keenable(args):
         print("Keenable is off")
         return
     ru = (args.lang or language()) == "ru"
-    print("\n\n".join(about_keenable(ru)) + "\n")
+    print("\n\n".join([*about_keenable(ru), keenable_scope(ru)]) + "\n")
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise EyeError("Run eye --keenable on in a terminal, a person has to agree")
     answer = input("Включить? [д/Н] " if ru else "Turn it on? [y/N] ").strip().casefold()
