@@ -32,7 +32,13 @@ Issues = "https://github.com/felixpauls487-del/eye/issues"
 
 [project.optional-dependencies]
 desktop = ["PySide6-Essentials>=6.7,<7"]
-dev = ["pytest>=8", "ruff>=0.10", "mcp>=1.15,<2"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.10",
+    "mcp>=1.15,<2",
+    # Used by mcp. Later versions have no package for Intel Macs and take minutes to build.
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
 render = ["playwright>=1.50,<2"]
 ocr = ["pypdfium2>=4.30,<6", "pillow>=11", "tesserocr>=2.7,<3"]
 
