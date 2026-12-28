@@ -28,7 +28,7 @@ EYE_PURE_PYTHON=1 python -m pytest -q
 python examples/native_benchmark.py
 ```
 
-In PowerShell set `$env:EYE_BUILD_RUST = "1"` before building. The optional library has two versioned C functions. Both accept borrowed byte buffers, write into caller-owned storage and return a length or a negative error. Keep the Python implementation as the reference when changing their semantics. The comparison test requires the Rust wheel and is skipped in portable mode.
+In PowerShell set `$env:EYE_BUILD_RUST = "1"` before building. An Intel Mac also builds the wheel for Apple Silicon with `EYE_RUST_TARGET=aarch64-apple-darwin`, after `rustup target add aarch64-apple-darwin`. The releases use that, because GitHub often has no free Mac with Apple Silicon. The optional library has two versioned C functions. Both accept borrowed byte buffers, write into caller-owned storage and return a length or a negative error. Keep the Python implementation as the reference when changing their semantics. The comparison test requires the Rust wheel and is skipped in portable mode.
 
 ## Windows builds
 

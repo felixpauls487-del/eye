@@ -81,25 +81,16 @@ jobs:
           path: desktop-preview/*.png
           if-no-files-found: error
 
-  # Request one Mac per architecture. Both Python versions use the same runner.
+  # Both Python versions use the same Mac.
   macos:
-    name: macOS 26 (${{ matrix.arch }}, Python 3.10 + 3.13)
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-26
-            arch: arm64
-          - os: macos-26-intel
-            arch: x64
-    runs-on: ${{ matrix.os }}
+    name: macOS 26 (x64, Python 3.10 + 3.13)
+    runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
-          architecture: ${{ matrix.arch }}
       - name: Check Eye on Python 3.10
         shell: bash
         run: *check
@@ -108,16 +99,55 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           python-version: "3.13"
-          architecture: ${{ matrix.arch }}
       - name: Check Eye on Python 3.13
         if: ${{ !cancelled() && steps.py313.outcome == 'success' }}
         shell: bash
         run: *check
+      # GitHub often has no free Mac with Apple Silicon, and Apple's tools build for it on Intel too.
+      - name: Build the wheel for Apple Silicon
+        run: |
+          rustup target add aarch64-apple-darwin
+          EYE_BUILD_RUST=1 EYE_RUST_TARGET=aarch64-apple-darwin python -m pip wheel --no-deps -w silicon .
+          unzip -q silicon/*-macosx_11_0_arm64.whl eye/_eye.dylib -d silicon
+          test "$(lipo -archs silicon/eye/_eye.dylib)" = arm64
+          codesign --verify --strict --verbose silicon/eye/_eye.dylib
+          mv silicon/*.whl dist/
+          ls -l dist
       - uses: actions/upload-artifact@v7
         with:
-          name: wheel-${{ matrix.os }}
+          name: wheel-macos
           path: dist/*.whl
           if-no-files-found: error
+
+  # Tests that very wheel when a Mac with Apple Silicon is free. A release does not wait for it.
+  silicon:
+    name: macOS 26 (arm64, Python 3.10 + 3.13)
+    needs: macos
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel-macos
+          path: dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Test the wheel on Python 3.10
+        run: &silicon |
+          python -c "import platform; print(platform.python_version(), platform.machine())"
+          wheel=(dist/*-macosx_11_0_arm64.whl)
+          python -m pip install "${wheel[0]}[dev,desktop]"
+          python -c "from eye import _native; assert _native.available()"
+          python -m pytest -q
+          eye --version
+          QT_QPA_PLATFORM=offscreen python tools/check_desktop.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test the wheel on Python 3.13
+        run: *silicon
 
   windows-bundles:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
