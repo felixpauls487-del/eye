@@ -1,6 +1,7 @@
 import os
 import time
 from collections import OrderedDict
+from types import SimpleNamespace
 
 import pytest
 
@@ -51,6 +52,22 @@ def test_a_copy_expires(site, folder):
     assert net.get(URL).text == "answer 2"
     net.get(URL + "?new")
     assert len(list(folder.iterdir())) == 2
+
+
+def test_a_copy_may_look_newer_than_the_clock(site, monkeypatch):
+    """Windows counts time in steps of 16 ms, so rounding can put a new file into the future."""
+    cache.turn(True)
+    net.get(URL)
+    cache.mark("busy")
+    written = cache.place(URL).stat().st_mtime
+
+    def clock(now):
+        monkeypatch.setattr(cache, "time", SimpleNamespace(time=lambda: now))
+
+    clock(written - 0.02)
+    assert net.get(URL).text == "answer 1" and cache.marked("busy", 60)
+    clock(written - 3600)  # Someone set the clock back: the age is unknown.
+    assert not cache.marked("busy", 60) and net.get(URL).text == "answer 2"
 
 
 def test_a_pdf_stays_a_pdf(site):
