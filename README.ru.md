@@ -79,7 +79,7 @@ eye --demo --stats
 
 Для пакета нужен Python 3.10 или новее. При первом подсчёте токенов скачивается словарь. Дальше он берётся из локального кеша.
 
-Для обновления через uv используйте `uv tool install --reinstall eye-web-cli`. Чтобы установить исходный код вместо пакета с [PyPI](https://pypi.org/project/eye-web-cli/), подставьте вместо имени `https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip`.
+Для обновления через uv используйте `uv tool install --reinstall eye-web-cli`. Чтобы установить исходный код вместо пакета с [PyPI](https://pypi.org/project/eye-web-cli/), подставьте вместо имени `https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.6.zip`.
 
 ### Ускорение на Rust
 
