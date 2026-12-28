@@ -77,26 +77,26 @@ A partial diff keeps the old baseline so you can retry with `--full`. [How compa
 With [uv](https://docs.astral.sh/uv/) installed, try a single command without installing eye globally.
 
 ```sh
-uvx --from https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip eye -i --demo
+uvx --from eye-web-cli eye -i --demo
 ```
 
 Keep the `eye` command on your PATH with either installer.
 
 ```sh
-uv tool install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip
+uv tool install eye-web-cli
 # or
-pipx install https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip
+pipx install eye-web-cli
 ```
 
 **Windows x64** users can download [eye.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye.exe) and run `.\eye.exe --demo --stats` from PowerShell. The executable is unsigned. [Release files and checksums](https://github.com/felixpauls487-del/eye/releases/latest) are available. Python packages require Python 3.10+. First use downloads the tokenizer vocabulary, then reuses a local cache.
 
-Upgrading an existing uv installation? Use `uv tool install --reinstall https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip`.
+Upgrading an existing uv installation? Use `uv tool install --reinstall eye-web-cli`. To install the source code instead of the package from [PyPI](https://pypi.org/project/eye-web-cli/), replace the name with `https://github.com/felixpauls487-del/eye/archive/refs/tags/v0.7.5.zip`.
 
 ### Rust acceleration
 
-Both Windows executables and the [platform wheels](https://github.com/felixpauls487-del/eye/releases/tag/v0.7.5) include Rust routines for splitting long passages and comparing snapshots. Install the wheel for your platform with `uv tool install --reinstall ./filename.whl`. Choose `win_amd64`, `macosx_11_0_arm64` (Apple Silicon), `macosx_11_0_x86_64` (Intel) or `linux_x86_64` (glibc 2.34+). Run `eye --version` to check for `(Rust)`.
+Both Windows executables and the packages for Windows x64, macOS (Apple Silicon and Intel) and Linux x64 (glibc 2.34+) include Rust routines for splitting long passages and comparing snapshots. uv and pipx choose the package for your platform. Run `eye --version` to check for `(Rust)`.
 
-The source commands above and the `any.whl` package use portable Python. If the native library fails to load, eye uses Python automatically. Set `EYE_PURE_PYTHON=1` to force that mode. Both paths keep the same ranking, budget, snapshot and JSON formats.
+Other platforms and the source code use portable Python. If the native library fails to load, eye uses Python automatically. Set `EYE_PURE_PYTHON=1` to force that mode. Both paths keep the same ranking, budget, snapshot and JSON formats.
 
 Need scanned documents or JavaScript? Get [eye-full.exe](https://github.com/felixpauls487-del/eye/releases/latest/download/eye-full.exe) or [install optional Python dependencies](https://github.com/felixpauls487-del/eye/blob/main/docs/readers.md). To connect an agent, run `eye --setup claude-code`, `eye --setup cursor` or `eye --setup vscode`. In other clients set the MCP command to `eye` with arguments `["--mcp"]`. [Configuration and tools](https://github.com/felixpauls487-del/eye/blob/main/docs/agents.md).
 
