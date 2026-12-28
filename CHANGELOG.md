@@ -8,6 +8,7 @@ Added
 - Find a page of a documentation site, such as `eye docs:react.dev useEffect cleanup`. eye chooses pages from the site's `llms.txt`, reads them and returns the passages about your words. `docs:react.dev` alone shows the list of pages. It works in the terminal, the desktop and the MCP tool `eye_read`.
 - Search the documentation of about 30 technologies with `-s docs` and MDN with `-s mdn`.
 - See examples on the start page of the desktop and pick a documentation site after typing `docs:`. `Eye-Desktop.exe --mcp` serves AI programs without a window.
+- Install eye from PyPI with `uv tool install eye-web-cli` or `pipx install eye-web-cli`. They choose the package for your platform, with the Rust routines.
 - Read a page again at once. Copies stay on your disk for 30 minutes. Comparisons and reloads still read the live page, and `--fresh` does so for one command.
 - Show the product name and version in the properties of the Windows executables.
 
