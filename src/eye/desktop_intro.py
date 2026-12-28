@@ -51,12 +51,12 @@ def moving():
     return bool(on.value)
 
 
-def saved_theme():
+def saved():
     try:
         data = json.loads((state_root() / "desktop.json").read_text(encoding="utf-8"))
-        return data.get("theme") if isinstance(data, dict) else None
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError, RecursionError):
-        return None
+        return {}
 
 
 def part(now, span):
@@ -207,7 +207,7 @@ class Wake(QWidget):
         # Taken before this widget covers the window.
         picture = window.grab()
         super().__init__(window)
-        self.colors = window.colors
+        self.colors, self.sounds = window.colors, window.sounds
         self.picture = picture
         self.gray = asleep(picture, self.colors)
         self.logo = QRect(logo.mapTo(window, logo.rect().topLeft()), logo.size())
@@ -228,7 +228,9 @@ class Wake(QWidget):
 
     def tick(self):
         now = time.monotonic()
-        self.started = self.started or now
+        if self.started is None:
+            self.started = now
+            self.sounds.wake()
         self.now = now - self.started
         if self.now >= WAVE[1] or self.size() != self.parentWidget().size():
             return self.finish()
@@ -240,6 +242,7 @@ class Wake(QWidget):
         self.deleteLater()
 
     def mousePressEvent(self, event):
+        self.sounds.hush()
         self.finish()
 
     def paintEvent(self, event):
@@ -276,7 +279,7 @@ class Wake(QWidget):
             draw_sleep(painter, rect, colors, 1, 1 - fade)
 
 
-def load(sleep):
+def load(sleep, sound=False):
     """Read the modules in a thread, so that the number can move meanwhile."""
     trouble = []
 
@@ -285,6 +288,9 @@ def load(sleep):
             for i, name in enumerate(PARTS, 1):
                 importlib.import_module("." + name, __package__)
                 sleep.done = 0.6 * i / len(PARTS)
+            if sound:
+                # Kept for the moment when the eye opens.
+                importlib.import_module(".desktop_sounds", __package__).chime()
         except BaseException as exc:
             trouble.append(exc)
 
@@ -299,10 +305,10 @@ def run(values, lang):
     app = QApplication.instance() or QApplication(["eye-desktop"])
     app.setApplicationName("Eye Desktop")
     app.setStyle("Fusion")
-    animate = moving()
-    sleep = Sleep(palette(saved_theme()), SHORTEST if animate else 0)
+    animate, settings = moving(), saved()
+    sleep = Sleep(palette(settings.get("theme")), SHORTEST if animate else 0)
     sleep.show()
-    load(sleep)
+    load(sleep, animate and sys.platform == "win32" and settings.get("sounds") is True)
     if sleep.closed:
         return 0
     from .window import Window

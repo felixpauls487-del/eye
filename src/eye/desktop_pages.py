@@ -1082,7 +1082,9 @@ class SettingsPage(QWidget):
         w.say(self.sounds.add(True).setText, "On", "Вкл.")
         self.sounds.chosen.connect(w.set_sounds)
         if w.sounds.available:
-            self.option(box, "Click sounds", "Звуки кликов", self.sounds)
+            self.option(
+                box, "Sounds", "Звуки", self.sounds, "Clicks and the start", "Клики и запуск"
+            )
 
         box.addSpacing(10)
         self.connect_title = label(box, "section")

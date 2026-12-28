@@ -482,7 +482,7 @@ def check_sounds(app, window):
     played = []
     speaker, available = window.sounds.speaker, desktop_sounds.Sounds.available
     window.sounds.speaker = SimpleNamespace(
-        open=lambda: None, close=lambda: None, play=lambda: played.append(1)
+        open=lambda: None, close=lambda: None, stop=lambda: None, play=played.append
     )
     desktop_sounds.Sounds.available = True
 
@@ -511,6 +511,8 @@ def check_sounds(app, window):
         page.sounds.buttons[False].click()
         assert not window.saved()["sounds"] and page.sounds.buttons[False].isChecked()
         assert click(window.nav["search"]) == 0
+        window.sounds.wake()
+        assert set(played) == {desktop_sounds.tick()}
     finally:
         window.sounds.speaker, desktop_sounds.Sounds.available = speaker, available
 
@@ -630,13 +632,25 @@ def check_intro(app):
     assert wake.grab().toImage().pixelColor(5, 5) == window.grab().toImage().pixelColor(5, 5)
     QTest.mouseClick(wake, Qt.MouseButton.LeftButton)
     assert wake.isHidden() and not wake.timer.isActive()
+    # The sound belongs to the opening eye. It plays once, and a click ends both.
+    heard = []
+    window.sounds = SimpleNamespace(
+        wake=lambda: heard.append("wake"), hush=lambda: heard.append("hush"), turn=lambda on: None
+    )
+    wake = desktop_intro.Wake(window, logo)
+    wake.tick()
+    wake.tick()
+    QTest.mouseClick(wake, Qt.MouseButton.LeftButton)
+    assert heard == ["wake", "hush"]
     wake = desktop_intro.Wake(window, logo)
     until = time.monotonic() + 5
     while wake.timer.isActive() and time.monotonic() < until:
         app.processEvents()
         time.sleep(0.005)
-    assert wake.isHidden()
+    assert wake.isHidden() and heard == ["wake", "hush", "wake"]
     window.close()
+    sound = memoryview(desktop_sounds.chime()).cast("h")
+    assert 3000 < max(sound) < 12000 and abs(sound[0]) < 50 and abs(sound[-1]) < 50
 
 
 def check_code():
