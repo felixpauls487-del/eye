@@ -6,6 +6,7 @@ from importlib.resources import files
 
 import pytest
 
+from eye.llms import EXAMPLE
 from eye.packages import EXAMPLES
 from eye.phrases import explain, explain_terminal
 from eye.read import THIN
@@ -17,7 +18,7 @@ SKIP |= {"Clipboard unavailable. Try /save or redirect the output"}
 # Caught by its own reader and never shown.
 INTERNAL = {"Not a diff"}
 SKIP |= INTERNAL
-MODULES = "net pdf read intake engine search social compact changes extras desk agents repos packages answers".split()
+MODULES = "net pdf read intake engine search social compact changes extras desk agents repos packages answers llms".split()
 
 
 def messages(modules=MODULES, skip=SKIP):
@@ -85,6 +86,16 @@ def test_page_without_content():
 def test_source_messages():
     assert explain("Package not found: zod", True) == "Пакет не найден: zod"
     assert explain(EXAMPLES, True).startswith("Нужен адрес вида pypi:httpx")
+    assert explain(EXAMPLE, True).startswith("Нужен адрес вида docs:react.dev")
+    assert explain("These pages do not mention: cron", True) == "На этих страницах нет слов: cron"
+    note = "x.org has no llms.txt, so eye cannot find its pages. Use a search"
+    assert (
+        explain(note, True) == "На сайте x.org нет списка страниц llms.txt. Воспользуйтесь поиском"
+    )
+    note = (
+        "No page in https://x.org/llms.txt matches these words. Try its other lists: docs:x.org/a"
+    )
+    assert explain(note, True).endswith("словами. На сайте есть другие списки: docs:x.org/a")
     assert explain("This file has 12 lines", True) == "Строк в файле: 12"
     note = "source 1: Changes are not available. Showing the description only."
     assert explain_terminal(note) == ("источник 1: Изменения недоступны. Показано только описание.")

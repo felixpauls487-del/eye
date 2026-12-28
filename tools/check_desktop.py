@@ -257,6 +257,17 @@ def check_search(app, window):
     assert not window.items and not window.busy
     engine.read = fake_read
 
+    # Words after a documentation site list its pages, and become their focus.
+    load = engine.llms.load
+    pages = engine.llms.entries("- [Hooks](/hooks.md)\n- [State](/state.md)", WEB + "llms.txt")
+    engine.llms.load = lambda url, above=True: engine.llms.Index("Docs", url, "", pages)
+    window.query.setText("docs:example.org hooks")
+    window.submit()
+    settle(app, window)
+    assert window.hits_kind == "search" and window.hits.focus == "hooks"
+    assert [doc.url for doc in window.hits.docs] == [WEB + "hooks.md"]
+    engine.llms.load = load
+
 
 def check_agents(app, window):
     window.query.setText(WEB + "article")

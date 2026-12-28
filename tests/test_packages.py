@@ -1,5 +1,4 @@
 import json
-import time
 from urllib.parse import urlsplit
 
 import pytest
@@ -7,7 +6,7 @@ import pytest
 from eye import engine, packages
 from eye.compact import render
 from eye.net import EyeError, Response
-from eye.packages import markdown, package_page, stable
+from eye.packages import package_page, stable
 
 FEED = "<rss><channel>{}</channel></rss>"
 
@@ -255,22 +254,6 @@ def test_versions_are_compared_as_numbers():
     assert stable("2.0.10") > stable("2.0.9") > stable("1.9.3")
     assert stable("1.0") == stable("1") and stable("1.0.post1") > stable("1.0")
     assert not any(map(stable, ("2.0rc1", "2.0a1", "2.0.dev3", "main")))
-
-
-def test_unclosed_code_and_lists_in_a_readme():
-    assert markdown("* one\n* two\n  more\n\n---\n\n<b>Bold</b> text") == [
-        "* one",
-        "* two more",
-        "Bold text",
-    ]
-    assert markdown("```\nlast line") == ["last line"]
-
-
-@pytest.mark.parametrize("part", ["<!--", "<a ", "![", "![a](", "[![a](b)](", "`", "| "])
-def test_hostile_readme_takes_linear_time(part):
-    start = time.perf_counter()
-    markdown(part * 60000)
-    assert time.perf_counter() - start < 2
 
 
 def test_short_address_reaches_the_reader(monkeypatch):

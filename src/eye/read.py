@@ -4,14 +4,14 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from textwrap import wrap
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree.ElementTree import ParseError
 
 from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
-from . import html
+from . import html, markdown
 from .html import CONTROLS, clean
 from .net import LIMIT, EyeError, Response, check_url, decode, get
 from .pdf import extract_pdf
@@ -150,6 +150,22 @@ def plain_text(response):
     )
 
 
+def is_markdown(response):
+    """A web page in Markdown. An index such as llms.txt keeps its lines and their addresses."""
+    path = urlsplit(response.url).path.lower()
+    return (
+        response.url.startswith(("https://", "http://"))
+        and (response.mime == "text/markdown" or path.endswith((".md", ".mdx", ".markdown")))
+        and not path.endswith(".txt")
+    )
+
+
+def markdown_page(response):
+    title, blocks, links = markdown.read(response.text, response.url)
+    name = clean(unquote(urlsplit(response.url).path.rstrip("/").rsplit("/", 1)[-1]))
+    return Document(title or name or "Markdown", response.url, "text", blocks, links)
+
+
 def xml_lines(text):
     """One line per element with text, such as the addresses in a sitemap."""
     for node in ElementTree.fromstring(text).iter():
@@ -188,6 +204,8 @@ def parse(response: Response, pages=None):
         )
         if not items:
             doc = plain_text(Response(response.url, "\n".join(xml_lines(text)), response.mime))
+    elif "html" not in response.mime and is_markdown(response):
+        doc = markdown_page(response)
     elif "html" in response.mime or re.match(
         r"\s*<(!doctype html|html|body|main|article|h1|p)\b", text, re.I
     ):
@@ -202,6 +220,12 @@ def parse(response: Response, pages=None):
 def read(url, pages=None):
     from .social import social_page
 
+    if url.startswith("docs:"):
+        from .llms import listing
+
+        if pages:
+            raise EyeError("--pages only applies to PDFs")
+        return listing(url)
     if not pages:
         doc = social_page(url)
         if doc is not None:

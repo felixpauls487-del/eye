@@ -17,6 +17,7 @@ from .terminal import DIM
 OPENABLE = (*PROVIDERS, "link", "reddit-index")
 
 HELP = """  Enter search terms, a URL, gh:owner/repo, yt:VIDEO_ID or r:Python.
+  docs:react.dev hooks reads the matching pages of a documentation site.
   2  or  1 3       Read numbered results together
   /back            Return to the previous view
   /forward         Restore the next view

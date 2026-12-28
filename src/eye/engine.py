@@ -8,6 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import llms
 from .compact import Selection, render, words
 from .net import EyeError, Response
 from .packages import SHORTCUTS, package_url
@@ -63,7 +64,8 @@ def demo(focus=""):
     return View([parse(Response("demo://maps", html, "text/html"))], focus or "offline")
 
 
-PREFIXES = ("gh:", "yt:", "r:", *SHORTCUTS)
+PREFIXES = ("gh:", "yt:", "r:", llms.PREFIX, *SHORTCUTS)
+ADDRESSES = ("https://", "http://", *PREFIXES)
 
 
 def expand(value):
@@ -79,6 +81,8 @@ def expand(value):
         if not re.fullmatch(r"gh:[\w.-]+/[\w.-]+", value):
             raise EyeError("Use gh:owner/repository")
         return "https://github.com/" + value[3:]
+    if value.startswith(llms.PREFIX):
+        return llms.PREFIX + llms.address(value)
     return package_url(value) or value
 
 
@@ -142,16 +146,44 @@ def subreddit(value, limit):
         )
 
 
+def find(text, source, limit):
+    """Search results, or for docs:SITE WORDS the matching pages of that site."""
+    site, query = question([text])
+    if query:
+        return llms.find(site, query, limit, close=0), []
+    return search(text, source, limit)
+
+
+def documentation(site, query, focus=""):
+    """Read the pages of a site that answer the question."""
+    view = open_results(llms.find(site, query), focus or query)
+    # Notes refer to sources by number, so with notes every page stays.
+    if not view.warnings:
+        view.docs = llms.relevant(view.docs, query)
+    if absent := llms.missing(view.docs, query):
+        view.warnings.append(f"These pages do not mention: {', '.join(absent)}")
+    return view
+
+
+def question(items):
+    """Split docs:SITE WORDS into the site and the words. Other input has no such question."""
+    site, *rest = " ".join(items).split() or [""]
+    if site.startswith(llms.PREFIX) and not any(x.startswith(ADDRESSES) for x in rest):
+        return site, " ".join(rest)
+    return "", ""
+
+
 def lookup(items, *, source="auto", limit=5, count=None, focus="", pages=None):
+    site, query = question(items)
+    if query:
+        if pages:
+            raise EyeError("--pages only applies to PDFs")
+        return documentation(site, query, focus)
     if len(items) == 1 and items[0].startswith("r:") and not pages:
         doc = subreddit(items[0], limit)
         return View([doc], focus, [doc.notice] if doc.notice else [])
     if any("://" in x or x.startswith(PREFIXES) for x in items):
-        if (
-            count
-            or len(items) > 5
-            or not all(x.startswith(("https://", "http://", *PREFIXES)) for x in items)
-        ):
+        if count or len(items) > 5 or not all(x.startswith(ADDRESSES) for x in items):
             raise EyeError("Pass up to 5 URLs or shortcuts. Use --focus for terms")
         view = fetch_pages([expand(x) for x in dict.fromkeys(items)], pages=pages)
         if view.baseline_path and len(items) == 1 and items[0].startswith(PREFIXES):

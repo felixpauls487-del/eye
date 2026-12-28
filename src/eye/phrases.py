@@ -125,6 +125,23 @@ RULES = tuple(
             "Нужен адрес вида pypi:httpx, npm:zod или crate:serde",
         ),
         (r"Package not found: (.+)", "", r"Пакет не найден: \1"),
+        (
+            r"Use docs:react\.dev for the list of pages, or docs:react\.dev useEffect to read one",
+            "",
+            "Нужен адрес вида docs:react.dev, а чтобы найти страницу, docs:react.dev useEffect",
+        ),
+        (
+            r"(\S+) has no llms\.txt, so eye cannot find its pages\. Use a search",
+            "",
+            r"На сайте \1 нет списка страниц llms.txt. Воспользуйтесь поиском",
+        ),
+        (
+            r"No page in (\S+) matches these words\.",
+            "",
+            r"В списке \1 нет страницы с такими словами.",
+        ),
+        (r"Try its other lists: ", "", "На сайте есть другие списки: "),
+        (r"These pages do not mention: (.+)", "", r"На этих страницах нет слов: \1"),
         (r"This file has (\d+) lines", "", r"Строк в файле: \1"),
         (r"This file is empty", "", "Файл пуст"),
         (
