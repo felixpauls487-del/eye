@@ -3,8 +3,8 @@
 import re
 from html import escape
 
-from PySide6.QtCore import QPoint, QSize, Qt, QTimer
-from PySide6.QtGui import QKeySequence
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __version__, _native, cache, clients
+from . import __version__, _native, cache, clients, savings, search
 from .changes import Review
 from .desk import TASKS
 from .desktop_connect import CLIENTS
@@ -45,6 +45,7 @@ from .desktop_widgets import (
     row,
 )
 from .intake import MAX_SOURCES, Source
+from .phrases import KEENABLE, about_keenable
 
 # What the top bar understands besides a query: text on the page, text for the bar, meaning.
 SAMPLES = (
@@ -134,6 +135,7 @@ class SearchPage(QWidget):
         self.stack = QStackedWidget()
         column(self).addWidget(self.stack)
         self.logos = []
+        self.totals = []
         self.simple = self.build_simple()
         self.expert = self.build_expert()
         self.results = self.build_results()
@@ -143,9 +145,38 @@ class SearchPage(QWidget):
         self.stack.addWidget(page)
         box = column(inner, 9, (20, 20, 20, 20))
         box.addStretch(3)
-        self.logos.append(label(box))
+        head = row(box, 12)
+        self.logos.append(label(head))
+        head.addStretch(1)
+        self.totals.append(self.total(head))
         box.addSpacing(8)
         return page, box
+
+    def total(self, line):
+        """Tokens saved so far. Hidden until there are some."""
+        w = self.w
+        part = QWidget()
+        line.addWidget(part, 0, Qt.AlignmentFlag.AlignVCenter)
+        text = column(part, 0)
+        name = label(text, "muted")
+        w.say(name.setText, "Tokens saved", "Сэкономлено токенов")
+        part.number = label(text, "total")
+        for item in (name, part.number):
+            item.setAlignment(Qt.AlignmentFlag.AlignRight)
+        w.say(
+            part.setToolTip,
+            "Counted when a text goes to an AI: copied from eye or read by a connected program. "
+            "The count stays on this computer.",
+            "Считается, когда текст уходит к ИИ: скопирован из eye или прочитан подключённой "
+            "программой. Число хранится только на этом компьютере.",
+        )
+        return part
+
+    def show_total(self):
+        saved = savings.total()
+        for part in self.totals:
+            part.number.setText(self.w.num(saved))
+            part.setVisible(saved > 0)
 
     def build_simple(self):
         w = self.w
@@ -310,6 +341,7 @@ class SearchPage(QWidget):
         w = self.w
         home = self.expert if w.expert else self.simple
         self.stack.setCurrentWidget(home if w.hits is None else self.results)
+        self.show_total()
         self.filter.clear()
         self.list.fill(w.hits.docs if w.hits else [])
         self.title()
@@ -1077,6 +1109,19 @@ class SettingsPage(QWidget):
             "От 1 до 10 на каждый запрос",
         )
 
+        self.whole = Segment()
+        w.say(self.whole.add(False).setText, "Off", "Выкл.")
+        w.say(self.whole.add(True).setText, "On", "Вкл.")
+        self.whole.chosen.connect(lambda on: w.open_whole_web() if on else w.set_whole_web(False))
+        self.option(
+            box,
+            "Search the whole web",
+            "Искать по всему интернету",
+            self.whole,
+            "With Keenable, when DuckDuckGo does not help. It keeps your searches",
+            "Через Keenable, если DuckDuckGo не помог. Он хранит ваши запросы",
+        )
+
         self.sounds = Segment()
         w.say(self.sounds.add(False).setText, "Off", "Выкл.")
         w.say(self.sounds.add(True).setText, "On", "Вкл.")
@@ -1137,9 +1182,11 @@ class SettingsPage(QWidget):
         self.folder.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         w.say(
             label(box, "muted", True).setText,
-            "Eye keeps accepted snapshots, these settings and copies of pages in this folder. "
+            "Eye keeps accepted snapshots, these settings, the count of saved tokens and copies "
+            "of pages in this folder. "
             "The desk, conversations and API keys stay in memory.",
-            "В этой папке лежат принятые снимки, эти настройки и копии страниц. "
+            "В этой папке лежат принятые снимки, эти настройки, счётчик сэкономленных токенов "
+            "и копии страниц. "
             "Стол, диалоги и ключи API хранятся в памяти.",
         )
         self.copies = QPushButton()
@@ -1203,6 +1250,7 @@ class SettingsPage(QWidget):
         self.lang.select("ru" if w.ru else "en")
         self.mode.select(w.expert)
         self.sounds.select(w.sounds.on)
+        self.whole.select(search.agreed())
         self.limit.blockSignals(True)
         self.limit.setValue(w.limit)
         self.limit.blockSignals(False)
@@ -1399,6 +1447,44 @@ class ShortenSheet(Sheet):
             )
         w.overlay.dismiss()
         w.add([text], files=False)
+
+
+class WholeWebSheet(Sheet):
+    """Everything a person agrees to comes before the button that turns the search on."""
+
+    def __init__(self, w, query=""):
+        super().__init__(w, 560)
+        self.query = query
+        box = column(self, 12, (20, 18, 20, 18))
+        label(box, "heading").setText(w.t("Search the whole web", "Искать по всему интернету"))
+        texts = [
+            *about_keenable(w.ru),
+            w.t(
+                "The terminal and connected AI programs follow the same choice. You can turn it "
+                "off in Settings.",
+                "Терминал и подключённые программы с ИИ следуют этому же выбору. Выключить поиск "
+                "можно в настройках.",
+            ),
+        ]
+        # One label, because Qt spreads several wrapped ones unevenly.
+        part = label(box, "", True)
+        part.setText("\n\n".join(texts))
+        part.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        line = row(box)
+        w.button(line, "Read the terms", "Открыть условия", self.terms, "ghost", listed=False)
+        line.addStretch(1)
+        # Has the focus, so that a stray Enter does not agree.
+        self.cancel = w.button(line, "Not now", "Не сейчас", w.overlay.dismiss, listed=False)
+        words = ("Turn on and search", "Включить и искать") if query else ("Turn on", "Включить")
+        self.agree = w.button(line, *words, self.accept, "primary", listed=False)
+
+    @staticmethod
+    def terms():
+        QDesktopServices.openUrl(QUrl(KEENABLE))
+
+    def accept(self):
+        self.w.overlay.dismiss()
+        self.w.set_whole_web(True, self.query)
 
 
 class OptionsSheet(Sheet):

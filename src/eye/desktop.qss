@@ -78,6 +78,7 @@ QPushButton#sourcename:focus { border-color: @accent; }
 
 QLabel { background: transparent; }
 QLabel#title { font-size: 25px; font-weight: 700; }
+QLabel#total { color: @accent; font-size: 25px; font-weight: 700; }
 QLabel#heading { font-size: 18px; font-weight: 650; }
 QLabel#section { font-size: 15px; font-weight: 650; }
 QLabel#muted { color: @muted; font-size: 13px; }
