@@ -1,0 +1,41 @@
+name: retry
+# GitHub has too few Macs. It cancels a job that found none after 15 minutes, before its first
+# step. This starts such a job again, up to five times. A failed test is never repeated.
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+permissions:
+  actions: write
+jobs:
+  retry:
+    # A run stopped by a person is "cancelled", not "failure". Closed pull requests stay out.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 6 &&
+      (github.event.workflow_run.event != 'pull_request' ||
+      github.event.workflow_run.pull_requests[0])
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      # The draft of a release needs the wheels of all systems, so it fails when a Mac is missing.
+      - name: Look for jobs without a machine
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" > jobs.json
+          jq -r '.jobs[] | select(.conclusion == "failure" and .name != "release-draft") | .name' jobs.json > failed
+          jq -r '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id' jobs.json > waited
+          echo "Failed: $(wc -l < failed). Without a machine: $(wc -l < waited)."
+      - name: Start them again
+        run: |
+          if [[ -s failed || ! -s waited ]]; then
+            echo "Nothing to repeat."
+          elif [[ $(wc -l < waited) -eq 1 ]]; then
+            gh run rerun --job "$(cat waited)"  # The jobs that depend on it run again too.
+          else
+            gh run rerun "$RUN" --failed
+          fi
