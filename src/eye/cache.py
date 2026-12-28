@@ -14,6 +14,7 @@ from tempfile import NamedTemporaryFile
 
 KEEP = 30 * 60  # Seconds
 ROOM = 50 * 1024 * 1024
+SLACK = 2  # Seconds a new file may look newer than now: clocks and disks round differently
 active = False
 
 
@@ -38,13 +39,18 @@ def place(url):
     return folder() / (hashlib.sha256(url.encode()).hexdigest() + ".json")
 
 
+def recent(path, seconds):
+    """Whether a file was written less than this many seconds ago."""
+    return -SLACK < time.time() - path.stat().st_mtime < seconds
+
+
 def load(url):
     """The address, content and type of a recent copy, or None."""
     if not active:
         return None
     path = place(url)
     try:
-        if not 0 <= time.time() - path.stat().st_mtime < KEEP:
+        if not recent(path, KEEP):
             return None
         row = json.loads(path.read_text(encoding="utf-8"))
         text = base64.b64decode(row["data"]) if "data" in row else row["text"]
@@ -88,7 +94,7 @@ def marked(name, seconds):
     if not active:
         return False
     try:
-        return 0 <= time.time() - (folder() / name).stat().st_mtime < seconds
+        return recent(folder() / name, seconds)
     except OSError:
         return False
 
