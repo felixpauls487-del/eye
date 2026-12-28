@@ -11,7 +11,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Input, OptionList, Static
 
-from . import __version__, agents, savings
+from . import __version__, agents
 from .changes import Review
 from .desk import TASKS, Desk
 from .intake import PATH, WEB, copy_text, slider_limit, sources, split_drop
@@ -846,9 +846,7 @@ class EyeApp(App):
                 copy_text(self.desk.dialogue[-1][1])
                 self.notice(self.tr("Reply copied", "Ответ скопирован"), MINT)
             else:
-                copy_text(self.current.report.text)
-                stats = self.current.report.stats
-                savings.add(stats["before"], stats["after"])
+                copy_text(self.current.report.text, self.current.report.stats)
                 self.notice(self.tr("Copied for AI", "Контекст для ИИ скопирован"), MINT)
         except EyeError:
             self.notice(

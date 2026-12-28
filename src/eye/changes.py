@@ -10,7 +10,7 @@ from functools import cached_property
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import _native, savings
+from . import _native
 from .cache import state_root
 from .compact import full, render, tokens
 from .engine import View
@@ -214,8 +214,7 @@ def show_changes(view, args, ui):
     if getattr(args, "copy", False):
         from .intake import copy_text
 
-        copy_text(report.text)
-        savings.add(report.stats["before"], report.stats["after"])
+        copy_text(report.text, report.stats)
     temp = None
     if not report.stats.get("omitted_changes"):
         temp = stage_snapshot(path, snapshot(doc))

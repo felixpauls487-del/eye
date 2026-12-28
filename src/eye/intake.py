@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from . import engine
+from . import engine, savings
 from .changes import snapshot_path
 from .net import EyeError, check_url
 from .pdf import page_range
@@ -161,13 +161,16 @@ def batch(values, focus=""):
     return context(*collect(sources(values)), focus=focus)
 
 
-def copy_text(text):
+def copy_text(text, stats=None):
+    """Copy a text. With its statistics it counts as read by an AI."""
     import pyperclip
 
     try:
         pyperclip.copy(text)
     except (pyperclip.PyperclipException, OSError, RuntimeError) as exc:
         raise EyeError("Clipboard unavailable. Try /save or redirect the output") from exc
+    if stats:
+        savings.add(stats["before"], stats["after"])
 
 
 def slider_limit(before):

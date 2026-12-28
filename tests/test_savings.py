@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from eye import cli, intake, savings, server
+from eye import cli, savings, server
 from eye.read import Document
 from eye.shell import Session
 from eye.tui import EyeApp
@@ -56,7 +56,7 @@ def test_programs_can_count_at_the_same_time():
 
 
 def test_copies_for_ai_count(monkeypatch, capsys):
-    monkeypatch.setattr(intake, "copy_text", lambda text: None)
+    monkeypatch.setattr("pyperclip.copy", lambda text: None)
     assert cli.main(["--demo", "--budget", "120"]) == 0
     assert savings.total() == 0, "text on the screen is not a copy for AI"
     assert cli.main(["--demo", "--budget", "120", "--copy", "--json"]) == 0
@@ -64,8 +64,17 @@ def test_copies_for_ai_count(monkeypatch, capsys):
     assert savings.total() == stats["before"] - stats["after"] > 0
 
 
+def test_a_failed_copy_does_not_count(monkeypatch):
+    def broken(text):
+        raise RuntimeError
+
+    monkeypatch.setattr("pyperclip.copy", broken)
+    assert cli.main(["--demo", "--budget", "120", "--copy"]) == 1
+    assert savings.total() == 0
+
+
 def test_the_terminal_reader_counts(monkeypatch):
-    monkeypatch.setattr("eye.tui.copy_text", lambda text: None)
+    monkeypatch.setattr("pyperclip.copy", lambda text: None)
     app = EyeApp(Session(budget=120), lang="en")
 
     async def exercise():
