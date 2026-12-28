@@ -48,6 +48,8 @@ COMMANDS = (
 SOURCES = {
     "auto": ("Web with fallbacks", "Веб с резервными источниками"),
     "web": ("DuckDuckGo", "DuckDuckGo"),
+    "docs": ("Documentation of a technology", "Документация технологии из запроса"),
+    "mdn": ("MDN web documentation", "MDN, документация для веба"),
     "wiki": ("Wikipedia", "Википедия"),
     "github": ("GitHub repositories", "Репозитории GitHub"),
     "hn": ("Hacker News", "Hacker News"),
@@ -57,7 +59,7 @@ SOURCES = {
     "news": ("Bing News", "Новости Bing"),
     "youtube": ("YouTube videos", "Видео YouTube"),
     "reddit": ("Reddit discussions", "Обсуждения Reddit"),
-    "all": ("All ten keyless providers", "Все 10 источников без ключа"),
+    "all": ("All keyless providers", "Все источники без ключа"),
     "brave": ("Brave Search · API key", "Brave Search · нужен ключ API"),
 }
 

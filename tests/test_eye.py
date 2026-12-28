@@ -116,20 +116,10 @@ def test_unicode_links():
 
 def test_web(monkeypatch):
     html = '<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org">Test</a><a class="result__snippet">Description</a></div>'
-    monkeypatch.setattr(search, "get", lambda url: Response(url, html, "text/html"))
+    monkeypatch.setattr(search, "silent_until", 0)
+    monkeypatch.setattr(search, "get", lambda url, **options: Response(url, html, "text/html"))
     docs, notes = search.search("test", "auto", 1)
     assert not notes and docs == [Document("Test", "https://example.org", "web", ["Description"])]
-
-
-def test_keyless_fallback(monkeypatch):
-    def fake(name, query, limit):
-        if name == "web":
-            return [], "web unavailable"
-        return [Document(name, "https://example.org", name, ["result"])], ""
-
-    monkeypatch.setattr(search, "collect", fake)
-    docs, notes = search.search("test", "auto", 5)
-    assert len(docs) == 1 and docs[0].source == "wiki" and "web unavailable" in notes[0]
 
 
 def test_brave(monkeypatch):

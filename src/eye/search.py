@@ -1,26 +1,62 @@
-"""Keyless search with explicit source attribution and bounded fan-out."""
+"""Keyless search with explicit source attribution, bounded fan-out and ranking by the query."""
 
+import math
 import os
 import re
+import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as Late
 from email.utils import parsedate_to_datetime
 from html import unescape
-from itertools import zip_longest
 from textwrap import shorten
-from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 from xml.etree.ElementTree import ParseError
 
 from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
+from . import llms, sites
+from .compact import WORD
+from .forms import COMMON, related
 from .net import EyeError, check_url, get
 from .read import Document, clean, feed
 from .social import reddit, reddit_host, youtube
 
+RUSSIAN = re.compile("[а-яё]", re.I)
+# Words of a question that are not its topic.
+FILLER = frozenset(
+    "такое простыми словами просто объясни основы против explain explained meaning tutorial basics "
+    "vs versus".split()
+)
+# When the web search does not answer, start the others after a second and stop asking for a while.
+HEDGE = 1
+PATIENCE = 2
+REST = 600
+FALLBACK = ("docs", "stack", "mdn", "wiki", "hn", "github")
+# How likely each source answers a question that its title matches.
+TRUST = {"docs": 1.5, "stack": 0.8, "mdn": 0.7, "wiki": 0.6, "hn": 0.2}
+silent_until = 0.0
+
+
+def subject(query):
+    words = llms.subject(query)
+    return words - FILLER or words
+
+
+def topic(query):
+    """The query without the words around its topic, such as "what is" and "how to"."""
+    wanted = subject(query)
+    words = [w for w in query.split() if w.casefold() not in FILLER]
+    keep = [i for i, w in enumerate(words) if wanted & set(WORD.findall(w.casefold()))]
+    return " ".join(words[keep[0] : keep[-1] + 1]) if keep else query
+
 
 def web(query, limit):
-    html = get("https://html.duckduckgo.com/html/?" + urlencode({"q": query})).text
+    html = get(
+        "https://html.duckduckgo.com/html/?" + urlencode({"q": query}), patience=PATIENCE
+    ).text
     soup = BeautifulSoup(html, "html.parser")
     for result in soup.select(".result"):
         link = result.select_one("a.result__a[href]")
@@ -58,11 +94,28 @@ def hn(query, limit):
         yield item["title"], link or discussion, f"{points} · {discussion}" if link else points
 
 
+def docs(query, limit):
+    """Pages from the documentation of the technology the query names. Its words are not sent."""
+    site, _, words = sites.known(query)
+    if not site:
+        raise EyeError("Name a technology, such as react hooks, or type docs:SITE and your words")
+    for doc in llms.find(llms.PREFIX + site, words, limit, close=0.5):
+        yield doc.title, doc.url, doc.blocks[0]
+
+
+def mdn(query, limit):
+    params = {"q": topic(query), "size": limit}
+    params["locale"] = "ru" if RUSSIAN.search(query) else "en-US"
+    data = get("https://developer.mozilla.org/api/v1/search?" + urlencode(params)).json()
+    for item in data["documents"]:
+        yield item["title"], "https://developer.mozilla.org" + item["mdn_url"], item["summary"]
+
+
 def wiki(query, limit):
-    lang = "ru" if re.search("[а-яё]", query, re.I) else "en"
+    lang = "ru" if RUSSIAN.search(query) else "en"
     data = get(
-        f"https://api.wikimedia.org/core/v1/wikipedia/{lang}/search/page?"
-        + urlencode({"q": query, "limit": limit})
+        f"https://{lang}.wikipedia.org/w/rest.php/v1/search/page?"
+        + urlencode({"q": topic(query), "limit": limit})
     ).json()
     for item in data["pages"]:
         url = f"https://{lang}.wikipedia.org/wiki/" + quote(item["key"])
@@ -70,12 +123,15 @@ def wiki(query, limit):
 
 
 def stack(query, limit):
-    params = {"site": "stackoverflow", "q": query, "sort": "relevance", "pagesize": limit}
+    site = "ru.stackoverflow" if RUSSIAN.search(query) else "stackoverflow"
+    params = {"site": site, "q": topic(query), "sort": "relevance", "pagesize": limit}
     data = get("https://api.stackexchange.com/2.3/search/advanced?" + urlencode(params)).json()
     for item in data["items"]:
         detail = f"{item['score']} votes · {item['answer_count']} answers"
         if item.get("is_answered"):
             detail += " · answered"
+        if tags := item.get("tags"):
+            detail += " · " + ", ".join(tags[:4])
         yield unescape(item["title"]), item["link"], detail
 
 
@@ -169,11 +225,13 @@ def brave(query, limit):
 def plain(s):
     if "<" in s:
         s = BeautifulSoup(s, "html.parser").get_text(" ")
-    return clean(s)
+    return clean(unescape(s))
 
 
 FREE = {
     "web": web,
+    "docs": docs,
+    "mdn": mdn,
     "wiki": wiki,
     "github": github,
     "hn": hn,
@@ -187,7 +245,7 @@ FREE = {
 PROVIDERS = ("auto", *FREE, "all", "brave")
 
 
-def collect(name, query, limit):
+def collect(name, query, limit, again=True):
     provider = {**FREE, "brave": brave, "reddit-index": reddit_links}[name]
     docs = []
     try:
@@ -200,6 +258,8 @@ def collect(name, query, limit):
             if len(docs) >= limit:
                 break
     except EyeError as exc:
+        if again and "returned HTTP 5" in str(exc):
+            return collect(name, query, limit, again=False)
         if name == "reddit":
             docs, issue = collect("reddit-index", query, limit)
             return docs, f"Reddit unavailable ({exc}). " + (
@@ -211,34 +271,126 @@ def collect(name, query, limit):
     return docs, "" if docs else f"{name}: no results"
 
 
+def matched(target, text):
+    """Words of the query in a text, also in another form or as the start of a longer word."""
+    words = {part for w in WORD.findall(text.casefold()) for part in (w, *w.split("_"))}
+    forms = related(target, words)
+    long = [w for w in words if len(w) > 2]
+    return {
+        w
+        for w in target
+        if w in words
+        or forms[w]
+        or (len(w) > 2 and any(x.startswith(w) or w.startswith(x) for x in long))
+    }
+
+
+def rank(query, docs):
+    """Results that share the words of the query, best first and from different sources."""
+    target = subject(query)
+    name = sites.known(query)[1]
+    rows = []
+    for doc in docs:
+        path = unquote(urlsplit(doc.url).path).replace("-", " ")
+        head = matched(target, f"{doc.title} {path} {name if doc.source == 'docs' else ''}")
+        rows.append((doc, head, head | matched(target, " ".join(doc.blocks))))
+    count = Counter(word for _, _, every in rows for word in every)
+    # A word that few results have says more about them. One that nobody has says nothing.
+    weight = {word: math.log1p(len(rows) / count[word]) for word in count}
+    whole = sum(weight.values()) or 1
+
+    def part(words):
+        return sum(weight[word] for word in words) / whole
+
+    # A word in the text alone is often a coincidence. Keep such results only without better ones.
+    rows = [row for row in rows if row[1]] or [row for row in rows if row[2]]
+    # Half of the query is enough, or less when nothing has that much.
+    floor = min(0.5, 0.7 * max((part(every) for _, _, every in rows), default=0))
+    scores = []
+    for doc, head, every in rows:
+        title, share = part(head), part(every)
+        if share < floor:
+            continue
+        score = TRUST.get(doc.source, 0.3) + 2 * title + share
+        words = {w for w in WORD.findall(doc.title.casefold()) if len(w) > 1}
+        words -= COMMON | llms.SMALL
+        if doc.source in ("wiki", "mdn", "docs") and words and words <= matched(words, query):
+            score += title  # The title is the query itself, as in an encyclopedia.
+        scores.append((score, doc))
+    found, used = [], Counter()
+    while scores:
+        # Each further result of one source has to be better, so that others get a place.
+        best = max(scores, key=lambda row: row[0] - 0.3 * used[row[1].source])
+        scores.remove(best)
+        used[best[1].source] += 1
+        found.append(best[1])
+    return found
+
+
+def merge(results):
+    """One list without repeated addresses."""
+    found = {}
+    for docs in results:
+        for doc in docs:
+            key = re.sub(r"(?:/index)?(?:\.html)?(?:\.md)?$", "", doc.url.split("#")[0].rstrip("/"))
+            found.setdefault(key, doc)
+    return list(found.values())
+
+
+def fallback(query, limit):
+    """Ask the sources that need no web search. A source without an answer stays silent."""
+    size = max(limit, 5)
+    with ThreadPoolExecutor(max_workers=len(FALLBACK)) as pool:
+        results = list(pool.map(lambda name: collect(name, query, size), FALLBACK))
+    found = rank(query, merge(docs for docs, _ in results))
+    return found[:limit], [note for _, note in results if note]
+
+
+def automatic(query, limit):
+    """The web search, or everything else when it is slow, blocked or empty."""
+    global silent_until
+    pool = ThreadPoolExecutor(max_workers=2)
+    first = second = None
+    note = "web: DuckDuckGo did not answer a moment ago"
+    try:
+        if time.monotonic() >= silent_until:
+            first = pool.submit(collect, "web", query, limit)
+            try:
+                docs, note = first.result(HEDGE)
+                if docs:
+                    return docs, []
+            except Late:
+                note = "web: DuckDuckGo is slow"
+        second = pool.submit(fallback, query, limit)
+        docs, trouble = second.result()
+        if first and first.done() and first.result()[0]:
+            return first.result()[0], []
+        # An empty answer is an answer. Only a slow or blocked search gets a pause.
+        if first and not note.endswith(": no results"):
+            silent_until = time.monotonic() + REST
+    finally:
+        pool.shutdown(wait=False)
+    note += ". Using documentation, Stack Overflow, MDN, Wikipedia, Hacker News and GitHub"
+    if not docs:
+        raise EyeError(" | ".join([note, *trouble]))
+    return docs, [note]
+
+
 def search(query, source, limit):
-    notes = []
     if source == "auto":
-        docs, note = collect("web", query, limit)
-        if docs:
-            return docs, notes
-        notes.append(note + ". Using Wikipedia, GitHub, Hacker News and Wiby")
-        names = ["wiki", "github", "hn", "wiby"]
-    elif source == "all":
-        names = list(FREE)
-    else:
-        names = [source]
+        return automatic(query, limit)
+    if source != "all":
+        docs, note = collect(source, query, limit)
+        if not docs:
+            raise EyeError(note)
+        return docs, [note] if note else []
+    names = list(FREE)
     with ThreadPoolExecutor(max_workers=len(names)) as pool:
-        results = list(pool.map(lambda n: collect(n, query, limit), names))
-    notes.extend(
-        note
-        for _, note in results
-        if note and not (note.endswith(": no results") and any(items for items, _ in results))
-    )
-    seen = set()
-    docs = []
-    for row in zip_longest(*(items for items, _ in results)):
-        for doc in row:
-            if doc:
-                key = doc.url.split("#")[0].rstrip("/")
-                if key not in seen:
-                    docs.append(doc)
-                    seen.add(key)
+        results = list(pool.map(lambda name: collect(name, query, limit), names))
+    docs = merge(docs for docs, _ in results)
+    notes = [note for _, note in results if note and not (docs and note.endswith(": no results"))]
     if not docs:
         raise EyeError(" | ".join(notes))
-    return docs[:limit], notes
+    # Results without the words come last here, because the user asked for everything.
+    best = rank(query, docs)
+    return (best + [doc for doc in docs if doc not in best])[:limit], notes
