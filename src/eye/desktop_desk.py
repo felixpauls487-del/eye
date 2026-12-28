@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from .net import EyeError
@@ -33,12 +34,23 @@ class DeskActions:
         return self.report.text if self.report else ""
 
     def copy(self):
-        self.copy_text(self.material())
+        # A reply of a model is copied for a person.
+        self.copy_text(self.material(), prompt=self.page != "ai")
 
-    def copy_text(self, text):
-        if text:
-            QApplication.clipboard().setText(text)
-            self.toast.say(self.t("Copied for AI", "Скопировано для ИИ"))
+    def copy_text(self, text, prompt=False):
+        if not text:
+            return
+        QApplication.clipboard().setText(text)
+        if not prompt:
+            return self.toast.say(self.t("Copied", "Скопировано"))
+        keys = QKeySequence(QKeySequence.StandardKey.Paste)
+        keys = keys.toString(QKeySequence.SequenceFormat.NativeText)
+        self.toast.say(
+            self.t(
+                f"Done! Paste it into ChatGPT, Claude or another AI: {keys}",
+                f"Готово! Вставьте в ChatGPT, Claude или другой ИИ: {keys}",
+            )
+        )
 
     def pin(self):
         if self.page not in ("desk", "settings"):

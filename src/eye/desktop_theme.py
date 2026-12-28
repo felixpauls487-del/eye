@@ -4,7 +4,7 @@ import re
 from importlib.resources import files
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 # Dark follows the terminal reader, so both interfaces look like the same product.
 DARK = {
@@ -176,6 +176,15 @@ def mark(size, colors=DARK, *, tile=False):
     painter.drawEllipse(QPointF(56.5, 43.5), 6.5, 6.5)
     painter.end()
     return pix
+
+
+def palette(theme):
+    """Apply a saved theme and return its colors. Anything else follows the system."""
+    hints = QGuiApplication.styleHints()
+    scheme = {"dark": Qt.ColorScheme.Dark, "light": Qt.ColorScheme.Light}.get(theme)
+    if hasattr(hints, "setColorScheme"):  # Qt 6.8. Title bars and file dialogs match.
+        hints.setColorScheme(scheme or Qt.ColorScheme.Unknown)
+    return LIGHT if (scheme or hints.colorScheme()) == Qt.ColorScheme.Light else DARK
 
 
 def stylesheet(colors):

@@ -74,6 +74,14 @@ class Commands:
             ),
             (t("Close all sources", "Закрыть все источники"), "", self.close_all, bool(self.items)),
             (t("Settings", "Настройки"), "", lambda: self.go("settings"), True),
+            (
+                t("Simple view", "Простой вид")
+                if self.expert
+                else t("View for experts", "Вид для опытных"),
+                "",
+                lambda: self.set_expert(not self.expert),
+                True,
+            ),
         ]
         rows += [
             (t(en, ru), prefix, lambda prefix=prefix: self.begin(prefix), True)

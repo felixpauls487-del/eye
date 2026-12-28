@@ -21,6 +21,7 @@ from eye import (
     cache,
     clients,
     desktop_connect,
+    desktop_intro,
     desktop_sounds,
     engine,
 )
@@ -481,7 +482,7 @@ def check_sounds(app, window):
     played = []
     speaker, available = window.sounds.speaker, desktop_sounds.Sounds.available
     window.sounds.speaker = SimpleNamespace(
-        open=lambda: None, close=lambda: None, play=lambda: played.append(1)
+        open=lambda: None, close=lambda: None, stop=lambda: None, play=played.append
     )
     desktop_sounds.Sounds.available = True
 
@@ -510,8 +511,146 @@ def check_sounds(app, window):
         page.sounds.buttons[False].click()
         assert not window.saved()["sounds"] and page.sounds.buttons[False].isChecked()
         assert click(window.nav["search"]) == 0
+        window.sounds.wake()
+        assert set(played) == {desktop_sounds.tick()}
     finally:
         window.sounds.speaker, desktop_sounds.Sounds.available = speaker, available
+
+
+def check_simple(app, window):
+    """Newcomers start with three choices and plain words. Experts keep the exact controls."""
+    start, read = window.pages["search"], window.pages["read"]
+    settings = window.pages["settings"]
+    window.close_all()
+    window.set_budget(2000)
+    window.home()
+    assert not window.expert and start.stack.currentWidget() is start.simple
+    assert "вопрос" in window.query.placeholderText()
+    window.query.setText("old text")
+    find, shorten, connect = start.choices
+    find.click()
+    assert not window.query.text() and "Enter" in window.toast.text.text()
+    start.examples[0].click()
+    assert window.query.text() == "что такое API"
+    window.set_language("en")
+    start.examples[0].click()
+    assert window.query.text() == "what is an API"
+    window.set_language("ru")
+    window.query.clear()
+
+    connect.click()
+    app.processEvents()
+    app.processEvents()
+    assert window.page == "settings" and settings.area.verticalScrollBar().value() > 0
+    window.home()
+
+    # The sheet takes an address without its beginning and explains what is not a link.
+    shorten.click()
+    sheet = window.overlay.sheet
+    assert not sheet.open.isEnabled()
+    for text in ("как центрировать div", "привет", "javascript:alert(1)", "file:///etc/passwd"):
+        sheet.link.setText(text)
+        sheet.accept()
+        assert window.overlay.sheet is sheet and "не ссылка" in sheet.problem.text(), text
+    sheet.link.setText("example.org/article")
+    assert not sheet.problem.text()
+    QTest.keyClick(sheet.link, Qt.Key.Key_Return)
+    report = wait(app, window)
+    assert window.overlay.sheet is None and window.items[0].source == Source(WEB + "article")
+
+    # Amounts in words stand for budgets, and the size is given without tokens.
+    window.go("read")
+    assert read.amounts.isVisibleTo(window) and not read.slider.isVisibleTo(window)
+    assert read.amounts.value == "medium" and window.meta.text() == "Весь текст"
+    read.copy.click()
+    assert app.clipboard().text() == report.text and "ChatGPT" in window.toast.text.text()
+    for name, budget in (("short", 500), ("long", 8000), ("medium", 2000)):
+        read.amounts.buttons[name].click()
+        assert wait(app, window).stats["budget"] == budget and read.amounts.value == name
+    window.nudge(1)
+    assert wait(app, window).stats["budget"] == 8000
+    window.nudge(1)
+    wait(app, window)
+    assert window.full and read.amounts.value == "full"
+    window.nudge(1)
+    assert window.full
+    window.demo()
+    wait(app, window)
+    assert window.meta.text() == "Короче на 48%" and "233" in window.meta.toolTip()
+
+    settings.mode.buttons[True].click()
+    assert window.saved()["expert"] is True and settings.mode.value is True
+    assert read.slider.isVisibleTo(read) and not read.amounts.isVisibleTo(read)
+    assert "233" in window.meta.text() and "docs:" in window.query.placeholderText()
+    window.close_all()
+    window.home()
+    assert start.stack.currentWidget() is start.expert
+    again = Window()
+    assert again.expert
+    again.close()
+    window.open_palette("простой вид")
+    window.overlay.sheet.run()
+    assert not window.expert and start.stack.currentWidget() is start.simple
+
+
+def check_intro(app):
+    """The number follows finished work, then the eye opens over the finished window."""
+    seen = []
+    window = Window("ru", seen.append)
+    assert seen == sorted(seen) and len(seen) > 5 and seen[-1] < 1
+
+    sleep = desktop_intro.Sleep(window.colors)
+    # The check of the packaged app waits for the title of the main window.
+    assert sleep.windowTitle() != window.windowTitle()
+    sleep.show()
+    sleep.done = 0.3
+    until = time.monotonic() + 5
+    sleep.wait(lambda: sleep.shown >= 0.3 or time.monotonic() > until)
+    assert sleep.shown == 0.3
+    started = time.monotonic()
+    desktop_intro.load(sleep)
+    assert sleep.done == 0.6 and time.monotonic() - started < 10
+    parts, desktop_intro.PARTS = desktop_intro.PARTS, ("missing",)
+    try:
+        desktop_intro.load(sleep)
+    except ImportError:
+        pass
+    else:
+        raise AssertionError("a failed import must stop the start")
+    finally:
+        desktop_intro.PARTS = parts
+    sleep.close()
+    sleep.wait(lambda: False)  # A closed window ends the wait.
+
+    window.show()
+    logo = window.pages["search"].logos[0]
+    wake = desktop_intro.Wake(window, logo)
+    for now in (0, 0.2, 0.5, 0.75, 1, desktop_intro.WAVE[1]):
+        wake.now = now
+        assert not wake.grab().isNull()
+    # At the end only the window itself is left.
+    assert wake.grab().toImage().pixelColor(5, 5) == window.grab().toImage().pixelColor(5, 5)
+    QTest.mouseClick(wake, Qt.MouseButton.LeftButton)
+    assert wake.isHidden() and not wake.timer.isActive()
+    # The sound belongs to the opening eye. It plays once, and a click ends both.
+    heard = []
+    window.sounds = SimpleNamespace(
+        wake=lambda: heard.append("wake"), hush=lambda: heard.append("hush"), turn=lambda on: None
+    )
+    wake = desktop_intro.Wake(window, logo)
+    wake.tick()
+    wake.tick()
+    QTest.mouseClick(wake, Qt.MouseButton.LeftButton)
+    assert heard == ["wake", "hush"]
+    wake = desktop_intro.Wake(window, logo)
+    until = time.monotonic() + 5
+    while wake.timer.isActive() and time.monotonic() < until:
+        app.processEvents()
+        time.sleep(0.005)
+    assert wake.isHidden() and heard == ["wake", "hush", "wake"]
+    window.close()
+    sound = memoryview(desktop_sounds.chime()).cast("h")
+    assert 3000 < max(sound) < 12000 and abs(sound[0]) < 50 and abs(sound[-1]) < 50
 
 
 def check_code():
@@ -581,13 +720,15 @@ def test_window(root, app, *, screenshots=False):
     check_agents(app, window)
     check_connect(root, app, window)
     check_shell(root, app, window)
+    check_simple(app, window)
     check_sounds(app, window)
     window.close()
+    check_intro(app)
     print(
         "Verified desktop",
         __version__,
         sys.platform,
-        "files, budget, snapshots, search, links, history, desk, agents, themes, language, sounds",
+        "files, budget, snapshots, search, links, history, desk, agents, themes, language, simple view, sounds, start",
     )
 
 

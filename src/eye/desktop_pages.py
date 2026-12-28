@@ -3,7 +3,7 @@
 import re
 from html import escape
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -75,6 +75,30 @@ SAMPLES = (
     ("yt:rfscVS0vtbw", "yt:rfscVS0vtbw", "Captions of a video", "Субтитры видео"),
 )
 
+# The same for the simple view: ordinary words and links, no prefixes.
+EXAMPLES = (
+    ("what is an API", "что такое API", "A question", "Вопрос"),
+    (
+        "https://en.wikipedia.org/wiki/API",
+        "https://ru.wikipedia.org/wiki/API",
+        "A link to a page",
+        "Ссылка на страницу",
+    ),
+    (
+        "https://github.com/pallets/flask",
+        "https://github.com/pallets/flask",
+        "A project on GitHub",
+        "Проект на GitHub",
+    ),
+)
+# Amounts of text in the simple view: name, budget in tokens, words.
+AMOUNTS = (
+    ("short", 500, "Short", "Коротко"),
+    ("medium", 2000, "Medium", "Средне"),
+    ("long", 8000, "Detailed", "Подробно"),
+    ("full", "full", "Everything", "Всё"),
+)
+
 
 class Combo(ArrowBox, QComboBox):
     def wheelEvent(self, event):
@@ -109,12 +133,68 @@ class SearchPage(QWidget):
         self.w = w
         self.stack = QStackedWidget()
         column(self).addWidget(self.stack)
+        self.logos = []
+        self.simple = self.build_simple()
+        self.expert = self.build_expert()
+        self.results = self.build_results()
 
-        home, inner = centered(680)
+    def home(self):
+        page, inner = centered(680)
+        self.stack.addWidget(page)
         box = column(inner, 9, (20, 20, 20, 20))
         box.addStretch(3)
-        self.logo = label(box)
+        self.logos.append(label(box))
         box.addSpacing(8)
+        return page, box
+
+    def build_simple(self):
+        w = self.w
+        page, box = self.home()
+        w.say(label(box, "title", True).setText, "What do you want to do?", "Что хотите сделать?")
+        box.addSpacing(10)
+        self.choices = [
+            self.choice(box, *item)
+            for item in (
+                (
+                    "search",
+                    "Find an answer",
+                    "Найти ответ",
+                    "Ask a question. Eye finds pages and keeps the main part",
+                    "Задайте вопрос. Eye найдёт страницы и оставит главное",
+                    w.begin_question,
+                ),
+                (
+                    "file",
+                    "Shorten a page or file",
+                    "Сократить страницу или файл",
+                    "Give your AI only what matters, so it uses fewer tokens",
+                    "ИИ получит только важное и потратит меньше токенов",
+                    w.open_shorten,
+                ),
+                (
+                    "ai",
+                    "Connect eye to my AI",
+                    "Подключить к моему ИИ",
+                    "Claude Code, Cursor or VS Code will search and read with eye",
+                    "Claude Code, Cursor или VS Code будут искать и читать через eye",
+                    w.show_connect,
+                ),
+            )
+        ]
+        box.addSpacing(16)
+        w.say(label(box, "section").setText, "For example", "Например")
+        rows = QVBoxLayout()
+        rows.setSpacing(1)
+        box.addLayout(rows)
+        self.examples = [
+            self.sample(rows, (en, ru), (en, ru), *about, width=284) for en, ru, *about in EXAMPLES
+        ]
+        box.addStretch(4)
+        return page
+
+    def build_expert(self):
+        w = self.w
+        page, box = self.home()
         w.say(
             label(box, "title", True).setText,
             "Find sources and build context for AI",
@@ -146,10 +226,15 @@ class SearchPage(QWidget):
         rows = QVBoxLayout()
         rows.setSpacing(1)
         box.addLayout(rows)
-        self.samples = [self.sample(rows, *item) for item in SAMPLES]
+        self.samples = [
+            self.sample(rows, (shown, shown), (text, text), *about)
+            for shown, text, *about in SAMPLES
+        ]
         box.addStretch(4)
-        self.stack.addWidget(home)
+        return page
 
+    def build_results(self):
+        w = self.w
         page, inner = centered(980)
         box = column(inner, 12, (26, 18, 26, 16))
         head = row(box, 10)
@@ -179,31 +264,52 @@ class SearchPage(QWidget):
         )
         self.open = w.button(foot, "Open", "Открыть", w.open_hits, "primary")
         self.stack.addWidget(page)
+        return page
 
-    def sample(self, box, shown, text, en, ru):
+    def choice(self, box, icon, en, ru, hint_en, hint_ru, action):
+        """A large button with a line that says what happens."""
+        w = self.w
+        button = QPushButton()
+        button.setObjectName("goal")
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda checked=False: action())
+        w.tint(button, icon, "accent", True)
+        button.setIconSize(QSize(24, 24))
+        text = column(button, 2, (58, 12, 16, 12))
+        for name, words in (("section", (en, ru)), ("muted", (hint_en, hint_ru))):
+            part = label(text, name)
+            part.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            w.say(part.setText, *words)
+        w.say(button.setAccessibleName, en, ru)
+        w.say(button.setAccessibleDescription, hint_en, hint_ru)
+        box.addWidget(button)
+        return button
+
+    def sample(self, box, shown, text, en, ru, width=232):
         """An example that goes to the top bar, where it can be changed before Enter."""
         w = self.w
         button = QPushButton()
         button.setObjectName("sample")
         button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.clicked.connect(lambda checked=False: w.begin(text))
+        button.clicked.connect(lambda checked=False: w.begin(w.t(*text)))
         line = row(None, 12, (8, 0, 8, 0))
         button.setLayout(line)
         code = label(line, "code")
-        code.setText(shown)
-        code.setFixedWidth(232)
+        w.say(code.setText, *shown)
+        code.setFixedWidth(width)
         about = label(line, "muted")
         line.setStretch(1, 1)
         for part in (code, about):
             part.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         w.say(about.setText, en, ru)
-        w.say(button.setAccessibleName, f"{shown}. {en}", f"{shown}. {ru}")
+        w.say(button.setAccessibleName, f"{shown[0]}. {en}", f"{shown[1]}. {ru}")
         box.addWidget(button)
         return button
 
     def show_hits(self):
         w = self.w
-        self.stack.setCurrentIndex(int(w.hits is not None))
+        home = self.expert if w.expert else self.simple
+        self.stack.setCurrentWidget(home if w.hits is None else self.results)
         self.filter.clear()
         self.list.fill(w.hits.docs if w.hits else [])
         self.title()
@@ -244,7 +350,8 @@ class SearchPage(QWidget):
         )
 
     def paint_theme(self, colors):
-        self.logo.setPixmap(mark(76, colors))
+        for logo in self.logos:
+            logo.setPixmap(mark(76, colors))
         self.list.row.colors = colors
         self.list.viewport().update()
 
@@ -262,10 +369,10 @@ class ReadPage(QWidget):
         w.say(label(box, "heading").setText, "Nothing open yet", "Пока ничего не открыто")
         w.say(
             label(box, "muted", True).setText,
-            "Open up to five pages or files. Eye keeps the most relevant quotes within "
-            "the token budget and adds their sources.",
-            "Откройте до пяти страниц или файлов. Eye отберёт главное в пределах бюджета "
-            "токенов и добавит источники к цитатам.",
+            "Open up to five pages or files. Eye keeps the main part and adds the sources, "
+            "ready to copy for your AI.",
+            "Откройте до пяти страниц или файлов. Eye отберёт главное, добавит источники "
+            "и подготовит текст для вашего ИИ.",
         )
         box.addSpacing(6)
         line = row(box)
@@ -343,6 +450,15 @@ class ReadPage(QWidget):
         bar = frame("bar", body)
         foot = row(None, 9, (20, 10, 20, 10))
         bar.setLayout(foot)
+        self.question = label(foot, "muted")
+        w.say(self.question.setText, "How much text for the AI?", "Сколько текста отдать ИИ?")
+        self.amounts = Segment()
+        for name, _, en, ru in AMOUNTS:
+            w.say(self.amounts.add(name).setText, en, ru)
+        self.amounts.chosen.connect(w.set_amount)
+        foot.addWidget(self.amounts)
+        self.gap = QWidget()
+        foot.addWidget(self.gap, 1)
         self.caption = label(foot, "muted")
         w.say(self.caption.setText, "Token budget", "Бюджет токенов")
         self.value = QSpinBox()
@@ -387,8 +503,17 @@ class ReadPage(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self.show_mode()
+
+    def show_mode(self):
+        """Four amounts in words, or the exact budget for experts."""
+        expert = self.w.expert
+        for part in (self.question, self.amounts, self.gap):
+            part.setVisible(not expert)
+        for part in (self.value, self.slider, self.presets):
+            part.setVisible(expert)
         # The number next to it explains itself when space is short.
-        self.caption.setVisible(self.width() >= 980)
+        self.caption.setVisible(expert and self.width() >= 980)
 
     def rebuild(self):
         w = self.w
@@ -891,8 +1016,8 @@ SHORTCUTS = (
     ("Ctrl+F", "Find in text", "Найти в тексте"),
     ("F5", "Reload sources", "Обновить источники"),
     ("F9", "Compare with the snapshot", "Сравнить со снимком"),
-    ("Alt+-", "Smaller budget", "Уменьшить бюджет"),
-    ("Alt+=", "Larger budget", "Увеличить бюджет"),
+    ("Alt+-", "Less text", "Меньше текста"),
+    ("Alt+=", "More text", "Больше текста"),
     ("Ctrl+Shift+C", "Copy for AI", "В буфер для ИИ"),
     ("Ctrl+S", "Save to a file", "Сохранить в файл"),
     ("Ctrl+D", "Pin to desk", "Закрепить на столе"),
@@ -907,7 +1032,8 @@ class SettingsPage(QWidget):
         super().__init__()
         self.w = w
         page, inner = centered(720)
-        column(self).addWidget(scroll(page))
+        self.area = scroll(page)
+        column(self).addWidget(self.area)
         box = column(inner, 12, (26, 22, 26, 26))
         w.say(label(box, "heading").setText, "Settings", "Настройки")
 
@@ -923,6 +1049,19 @@ class SettingsPage(QWidget):
         self.lang.add("en").setText("English")
         self.lang.chosen.connect(w.set_language)
         self.option(box, "Language", "Язык", self.lang)
+
+        self.mode = Segment()
+        w.say(self.mode.add(False).setText, "Simple", "Простой")
+        w.say(self.mode.add(True).setText, "For experts", "Для опытных")
+        self.mode.chosen.connect(w.set_expert)
+        self.option(
+            box,
+            "View",
+            "Вид",
+            self.mode,
+            "For experts adds the exact token budget and short addresses",
+            "Для опытных: точный бюджет токенов и короткие адреса",
+        )
 
         self.limit = QSpinBox()
         self.limit.setRange(1, 10)
@@ -943,10 +1082,13 @@ class SettingsPage(QWidget):
         w.say(self.sounds.add(True).setText, "On", "Вкл.")
         self.sounds.chosen.connect(w.set_sounds)
         if w.sounds.available:
-            self.option(box, "Click sounds", "Звуки кликов", self.sounds)
+            self.option(
+                box, "Sounds", "Звуки", self.sounds, "Clicks and the start", "Клики и запуск"
+            )
 
         box.addSpacing(10)
-        w.say(label(box, "section").setText, "Connect to AI programs", "Подключение к ИИ")
+        self.connect_title = label(box, "section")
+        w.say(self.connect_title.setText, "Connect to AI programs", "Подключение к ИИ")
         w.say(
             label(box, "muted", True).setText,
             "The program can then search and read pages with eye itself. It gets no access to "
@@ -975,6 +1117,13 @@ class SettingsPage(QWidget):
             self.entry,
             "An entry for its MCP settings",
             "Запись для её настроек MCP",
+        )
+        w.say(
+            label(box, "muted", True).setText,
+            "ChatGPT or Claude in a browser needs no connection. Click Copy for AI and paste "
+            "the text there.",
+            "ChatGPT или Claude в браузере подключать не нужно. Нажмите «В буфер для ИИ» "
+            "и вставьте текст туда.",
         )
 
         box.addSpacing(10)
@@ -1019,6 +1168,15 @@ class SettingsPage(QWidget):
         label(box, "faint").setText(f"eye {__version__}{backend}  ·  cl100k_base")
         box.addStretch(1)
 
+    def show_connect(self):
+        """Scroll to the programs once the page has its size."""
+
+        def scroll_down():
+            top = self.connect_title.mapTo(self.area.widget(), QPoint(0, 0)).y()
+            self.area.verticalScrollBar().setValue(top - 16)
+
+        QTimer.singleShot(0, scroll_down)
+
     def option(self, box, en, ru, control, hint_en="", hint_ru=""):
         w = self.w
         card = frame("card", box)
@@ -1043,6 +1201,7 @@ class SettingsPage(QWidget):
         w = self.w
         self.theme.select(w.theme)
         self.lang.select("ru" if w.ru else "en")
+        self.mode.select(w.expert)
         self.sounds.select(w.sounds.on)
         self.limit.blockSignals(True)
         self.limit.setValue(w.limit)
@@ -1183,6 +1342,63 @@ class KeySheet(Sheet):
             self.error.setText(message)
             self.error.show()
             self.w.overlay.place()
+
+
+class ShortenSheet(Sheet):
+    """One place for a link or a file, for people who do not know the top bar yet."""
+
+    def __init__(self, w):
+        super().__init__(w, 520)
+        box = column(self, 10, (20, 18, 20, 18))
+        label(box, "heading").setText(w.t("Shorten a page or file", "Сократить страницу или файл"))
+        label(box, "muted", True).setText(
+            w.t(
+                "Paste a link or choose a file. Eye keeps the main part for your AI.",
+                "Вставьте ссылку или выберите файл. Eye оставит главное для ИИ.",
+            )
+        )
+        self.link = QLineEdit()
+        self.link.setMaxLength(4096)
+        self.link.setPlaceholderText("https://")
+        self.link.setAccessibleName(w.t("Link", "Ссылка"))
+        self.link.textChanged.connect(self.sync)
+        self.link.returnPressed.connect(self.accept)
+        box.addWidget(self.link)
+        # Always there, so that a message does not change the height of the sheet.
+        self.problem = label(box, "accent")
+        line = row(box)
+        self.file = w.button(
+            line, "Choose a file", "Выбрать файл", self.choose, icon="file", listed=False
+        )
+        line.addStretch(1)
+        w.button(line, "Cancel", "Отмена", w.overlay.dismiss, listed=False)
+        self.open = w.button(line, "Open", "Открыть", self.accept, "primary", listed=False)
+        self.sync()
+
+    def sync(self):
+        self.problem.setText("")
+        self.open.setEnabled(bool(self.link.text().strip()))
+
+    def choose(self):
+        self.w.overlay.dismiss()
+        self.w.choose()
+
+    def accept(self):
+        w, text = self.w, self.link.text().strip()
+        if not text:
+            return
+        # People copy addresses without the beginning. A question belongs in the search.
+        if "://" not in text and " " not in text and "." in text:
+            text = "https://" + text
+        if not text.startswith(("https://", "http://")) or " " in text:
+            return self.problem.setText(
+                w.t(
+                    "This is not a link. Copy the address from your browser",
+                    "Это не ссылка. Скопируйте адрес из браузера",
+                )
+            )
+        w.overlay.dismiss()
+        w.add([text], files=False)
 
 
 class OptionsSheet(Sheet):

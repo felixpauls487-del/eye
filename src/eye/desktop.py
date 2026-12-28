@@ -8,7 +8,7 @@ from .net import EyeError
 
 def start(values, lang=None):
     try:
-        from .window import run
+        from .desktop_intro import run
     except ImportError as exc:
         raise EyeError(
             "Desktop needs Qt. Install the eye-web-cli[desktop] extra or download Eye Desktop."
