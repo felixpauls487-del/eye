@@ -327,6 +327,6 @@ def test_russian_startup_and_budget_errors(monkeypatch, tmp_path):
             assert shown() == "/model ИМЯ"
             await submit(p, "/demo")
             await submit(p, "/budget 12")
-            assert shown() == "Бюджет мал даже для одной цитаты. Увеличьте его"
+            assert shown() == "В такой объём не помещается даже одна цитата. Выберите больше текста"
 
     asyncio.run(exercise())

@@ -2,11 +2,15 @@
 
 import ast
 import re
+import socket
+import ssl
 from importlib.resources import files
 
 import pytest
+from urllib3 import exceptions as errors
 
 from eye.llms import EXAMPLE
+from eye.net import refused, unreachable
 from eye.packages import EXAMPLES
 from eye.phrases import explain, explain_terminal
 from eye.read import THIN
@@ -82,6 +86,45 @@ def test_the_offer_of_a_wider_search():
     for ru, place in ((True, "в настройках"), (False, "in Settings")):
         assert explain(note, ru).endswith(place) and "--" not in explain(note, ru)
     assert "Использую Keenable" in explain("web: DuckDuckGo is slow. Using Keenable", True)
+
+
+@pytest.mark.parametrize(
+    ("exc", "en", "ru"),
+    [
+        (socket.gaierror(11001, "x"), "Cannot find the site x.org.", "Сайт x.org не найден."),
+        (errors.SSLError("x"), "The certificate of x.org is not", "У x.org недействительный"),
+        (ssl.SSLError("x"), "The certificate of x.org is not", "У x.org недействительный"),
+        (errors.ReadTimeoutError(None, "", ""), "x.org did not answer", "x.org не ответил"),
+        (TimeoutError(), "x.org did not answer", "x.org не ответил"),
+        (errors.NewConnectionError(None, ""), "Cannot connect to x.org.", "Не удалось подключит"),
+        (ConnectionResetError(), "Cannot connect to x.org.", "Не удалось подключит"),
+    ],
+)
+def test_reasons_without_an_answer(exc, en, ru):
+    message = str(unreachable("x.org", exc))
+    assert message.startswith(en) and explain(message, True).startswith(ru)
+    assert "Error" not in message and "(" not in message
+
+
+@pytest.mark.parametrize(
+    ("status", "en", "ru"),
+    [
+        (403, "Open it in a browser", "Откройте её в браузере"),
+        (404, "There is no such page", "Такой страницы нет"),
+        (429, "try again later", "попробуйте позже"),
+        (503, "The site has a problem, try again later", "На сайте неполадки, попробуйте позже"),
+    ],
+)
+def test_answers_without_a_page(status, en, ru):
+    message = str(refused("x.org", status))
+    # Other modules look for this part.
+    assert message.startswith(f"x.org returned HTTP {status}")
+    assert explain(message, False).endswith(en) and explain(message, True).endswith(ru)
+
+
+def test_the_kind_of_a_file():
+    note = "eye reads pages, text and PDF, but this is image/png"
+    assert explain(note, True).endswith("а по этой ссылке image/png")
 
 
 def test_page_without_content():

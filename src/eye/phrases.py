@@ -14,14 +14,46 @@ RULES = tuple(
             "Нужна публичная ссылка HTTP(S) без логина и пароля, порт 80 или 443",
         ),
         (
-            r"Local and non-public destinations are disabled",
+            r"eye opens public sites only, not addresses inside a private network",
             "",
-            "Локальные и закрытые адреса не читаются",
+            "eye открывает только публичные сайты, а не адреса внутри частной сети",
         ),
         (r"No public address found", "", "Публичный адрес не найден"),
         (r"DuckDuckGo unavailable", "", "DuckDuckGo недоступен"),
         (r"(\S+) returned HTTP (\d+)", "", r"\1 ответил ошибкой HTTP \2"),
-        (r"Unsupported content type: (\S+)", "", r"Неподдерживаемый тип данных: \1"),
+        (
+            r"The site does not show this page to programs",
+            "The site does not show this page to programs. Open it in a browser",
+            "Сайт не показывает эту страницу программам. Откройте её в браузере",
+        ),
+        (r"There is no such page", "", "Такой страницы нет"),
+        (r"Too many requests, try again later", "", "Слишком много запросов, попробуйте позже"),
+        (r"The site has a problem, try again later", "", "На сайте неполадки, попробуйте позже"),
+        (
+            r"Cannot find the site (\S+)\. Check the address and your internet connection",
+            "",
+            r"Сайт \1 не найден. Проверьте адрес и подключение к интернету",
+        ),
+        (
+            r"The certificate of (\S+) is not valid, so eye did not open the site",
+            "",
+            r"У \1 недействительный сертификат безопасности, поэтому eye не открыл сайт",
+        ),
+        (
+            r"(\S+) did not answer in time\. Try again later",
+            "",
+            r"\1 не ответил вовремя. Попробуйте позже",
+        ),
+        (
+            r"Cannot connect to (\S+)\. Check your internet connection or try later",
+            "",
+            r"Не удалось подключиться к \1. Проверьте интернет или попробуйте позже",
+        ),
+        (
+            r"eye reads pages, text and PDF, but this is (\S+)",
+            "",
+            r"eye читает страницы, тексты и PDF, а по этой ссылке \1",
+        ),
         (r"Response exceeds 4 MiB", "", "Страница больше 4 МиБ"),
         (r"Could not read (\S+) \((\w+)\)", "", r"Не удалось прочитать \1 (\2)"),
         (r"Too many redirects", "", "Слишком много перенаправлений"),
@@ -199,6 +231,12 @@ RULES = tuple(
             "",
             "Ищу в документации, Stack Overflow, MDN, Википедии, Hacker News и GitHub",
         ),
+        (
+            r"No source answers\. Check your internet connection",
+            "",
+            "Ни один источник не отвечает. Проверьте подключение к интернету",
+        ),
+        (r"Nothing found\. Try other words", "", "Ничего не найдено. Попробуйте другие слова"),
         (r"Using Keenable", "", "Использую Keenable"),
         (r"Keenable did not answer", "", "Keenable тоже не ответил"),
         (
@@ -256,18 +294,18 @@ RULES = tuple(
         # Selection and snapshots
         (
             r"(\d+) source\(s\) omitted to fit budget",
-            r"Sources left out by the token budget: \1",
-            r"Не вошло в бюджет источников: \1",
+            r"Sources that did not fit: \1. Choose more text",
+            r"Не поместилось источников: \1. Выберите больше текста",
         ),
         (
             r"Budget too small for a source citation\. Increase --budget",
-            "The budget is too small even for one citation. Increase it",
-            "Бюджет мал даже для одной цитаты. Увеличьте его",
+            "Not even one citation fits into this amount of text. Choose more",
+            "В такой объём не помещается даже одна цитата. Выберите больше текста",
         ),
         (
             r"Budget too small for (?:the change summary|whole changes)\. Increase --budget",
-            "The budget is too small to show the changes. Increase it",
-            "Бюджет мал, чтобы показать изменения. Увеличьте его",
+            "The changes do not fit into this amount of text. Choose more",
+            "Изменения не помещаются в такой объём. Выберите больше текста",
         ),
         (
             r"Incomplete comparison\. Use /full or increase the budget\.",

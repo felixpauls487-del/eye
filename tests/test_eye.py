@@ -162,7 +162,7 @@ def test_invalid_url(url):
 @pytest.mark.parametrize("ip", ["127.0.0.1", "::1", "192.168.0.1", "169.254.169.254"])
 def test_private_address(ip, monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **kw: [(0, 0, 0, "", (ip, 80))])
-    with pytest.raises(EyeError, match="non-public"):
+    with pytest.raises(EyeError, match="public sites only"):
         net.public_ip("example.org", 80)
 
 

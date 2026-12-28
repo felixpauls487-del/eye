@@ -158,7 +158,7 @@ def test_page_without_content_gets_a_warning(monkeypatch, body, warned):
     html = f"<!doctype html><title>Site</title><body>{body}</body>"
     monkeypatch.setattr("eye.read.get", lambda url, **options: Response(url, html, "text/html"))
     view = engine.lookup(["https://example.org/"])
-    assert view.warnings == ([f"source 1: {THIN}"] if warned else [])
+    assert view.warnings == ([THIN] if warned else [])
     assert view.docs[0].blocks[0]
 
 
