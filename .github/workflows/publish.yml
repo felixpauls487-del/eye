@@ -1,0 +1,51 @@
+name: publish to PyPI
+# Off until the repository variable PYPI_PUBLISH is "true", see docs/publishing.md.
+# Uploads the wheels of a published release. No password or token is stored here.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to upload, such as v0.7.5
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: publish
+jobs:
+  pypi:
+    if: vars.PYPI_PUBLISH == 'true' && github.repository == 'felixpauls487-del/eye' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/eye-web-cli/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Download the wheels and compare their checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir files dist && cd files
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.whl' --pattern SHA256SUMS
+          grep '\.whl$' SHA256SUMS | sha256sum --check --strict
+          wheels=(eye_web_cli-"${TAG#v}"-*.whl)
+          test "${#wheels[@]}" = 5
+          cp -- "${wheels[@]}" ../dist/
+      - name: Name the glibc version of the Linux wheel, which PyPI requires
+        run: |
+          python -m pip install "wheel>=0.42,<1" "twine>=6,<7"
+          python -m wheel tags --remove --platform-tag manylinux_2_34_x86_64 dist/*-linux_x86_64.whl
+          python -m twine check --strict dist/*
+          ls -l dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
