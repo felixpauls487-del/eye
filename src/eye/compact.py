@@ -12,6 +12,7 @@ import tiktoken
 from . import _native
 from .code import definition
 from .forms import MINOR, related, subject
+from .html import Caption
 from .net import EyeError
 from .read import Document
 
@@ -21,6 +22,7 @@ STRESS = re.compile("(?<=[аеёиоуыэюяіїє])[\u0300\u0301]", re.I)
 FORM = 0.6  # How much another form of a focus word counts next to an exact match
 UNDER = 0.5  # How much a focus word in the heading counts for the passages below it
 SECTION = 12  # How many passages below a heading still belong to it
+BELOW = 0.5  # How much a match in the caption of a picture counts
 CUT = 300  # Longer paragraphs compete as groups of whole sentences
 FLOOR = 600  # Cutting a short page further loses answers and saves little
 NEAR = 300  # How many characters away a bracket still encloses the end of a sentence
@@ -182,7 +184,8 @@ def rank(blocks, focus):
             key = " ".join(piece.casefold().split())
             if key and key not in seen:
                 seen.add(key)
-                rows.append((piece, words(piece)))
+                caption = isinstance(block, Caption)
+                rows.append((Caption(piece) if caption else piece, words(piece)))
     freq = Counter(w for _, terms in rows for w in terms)
     # "What" is rare in most texts. It would outweigh the subject of the question.
     target = subject(topics(focus))
@@ -213,6 +216,9 @@ def rank(blocks, focus):
             # The heading names the topic, and the text below often does not repeat it.
             hit += UNDER * sum(value for w, value in title.items() if w not in own)
         lead = 2 / (1 + i * 0.35)
+        if caption := isinstance(piece, Caption):
+            hit *= BELOW
+            lead = 0
         detail = min(len(terms) / 18, 1)
         specificity = sum(math.log1p(len(rows) / freq[w]) for w in sorted(terms)) / max(
             1, len(terms)
@@ -223,8 +229,8 @@ def rank(blocks, focus):
             hits.add(i)
         if hit:
             hits.add(i)
-            # Articles define their subject first. One caption above it may look the same.
-            if meaning and defined < 2 and meaning.match(STRESS.sub("", piece)):
+            # Articles define their subject first. One passage above it may look the same.
+            if meaning and defined < 2 and not caption and meaning.match(STRESS.sub("", piece)):
                 defined += 1
                 score += 12
         if hit and piece.startswith("~~~"):
@@ -238,6 +244,8 @@ def rank(blocks, focus):
 
 def heading(piece):
     """Guess, because passages do not keep their HTML tags."""
+    if isinstance(piece, Caption):
+        return False
     return len(piece) < 80 and "\n" not in piece and piece[-1] not in ".:;,!?…)"
 
 
@@ -248,10 +256,14 @@ def nearby(rows, chosen, hits):
     for i, piece in chosen:
         above = source[i - 1][2] if i - 1 in source else ""
         places = [i - 1] if above and (heading(above) or above.endswith(":")) else []
-        # A matching heading brings its section. Code needs nothing after it.
-        room = 4 if heading(piece) else 0 if piece.startswith("~~~") else 1
+        # A matching heading brings its section. Code and captions need nothing after them.
+        alone = piece.startswith("~~~") or isinstance(piece, Caption)
+        room = 4 if heading(piece) else 0 if alone else 1
         n = i + 1
         while room and n <= i + 8 and n in source and not heading(source[n][2]):
+            if isinstance(source[n][2], Caption):
+                n += 1
+                continue
             places.append(n)
             # "For example:" is of no use without the example.
             room -= not source[n][2].endswith(":")

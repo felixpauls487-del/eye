@@ -36,8 +36,16 @@ ENDS_PARAGRAPH = (
     BLOCK - CELL - {"body", "html", "tr", "tbody", "thead", "tfoot", "caption", "legend"}
 )
 SCOPE = CELL | {"table", "caption", "button", "object", "template", "body", "html"}
+# Captions on wikis and blogs that do not use figcaption.
+CAPTIONS = frozenset(
+    ("thumbcaption", "infobox-caption", "media-caption", "gallerytext", "wp-caption-text")
+)
 DEPTH = 60  # How far up to look for an open element.
 NESTED = 400  # Browsers stop at about 500 levels. Text further down is kept.
+
+
+class Caption(str):
+    """A passage below a picture. Excerpts prefer the text around it."""
 
 
 def clean(text):
@@ -108,6 +116,26 @@ def fenced(tag):
     return "~~~\n" + code + "\n~~~" if code.strip() else ""
 
 
+def captioned(tag):
+    return not CAPTIONS.isdisjoint(tag.get("class") or ())
+
+
+def only_caption(row, text):
+    """Whether a table row has nothing but a caption, as in the side card of a wiki."""
+    caption = row.find(captioned)
+    return caption is not None and clean("".join(strings(caption))) == text
+
+
+def below_picture(tag, figures):
+    """Whether a tag holds the caption of a picture. A caption of code or a table is text."""
+    if tag.name != "figcaption":
+        return captioned(tag)
+    figure = tag.find_parent("figure")
+    if id(figure) not in figures:  # A page can have thousands of captions in one figure.
+        figures[id(figure)] = figure is None or not figure.find(["pre", "table"])
+    return figures[id(figure)]
+
+
 def useful(text, linked):
     """Tell a sentence in a plain div from a label, a button or a menu."""
     return len(text) >= 40 and len(text.split()) >= 6 and linked < len(text) / 2
@@ -133,12 +161,14 @@ def passages(main):
     run = Run()
     stack = [(main, iter(main.children))]
     inside = int(main.name in PASSAGE)
-    links = 0
+    links = pictures = 0
+    figures = {}
 
     def flush():
         text, linked = run.take()
         if text:
-            yield text, inside > 0 or useful(text, linked)
+            certain = inside > 0 or useful(text, linked)
+            yield Caption(text) if pictures else text, certain
 
     while stack:
         tag, children = stack[-1]
@@ -148,6 +178,7 @@ def passages(main):
             if tag.name in BLOCK or not stack:
                 yield from flush()
                 inside -= tag.name in PASSAGE
+                pictures -= below_picture(tag, figures)
             links -= tag.name == "a"
         elif not isinstance(node, Tag):
             if isinstance(node, PreformattedString):
@@ -168,11 +199,14 @@ def passages(main):
         elif (node.name in PASSAGE or node.name == "tr") and (text := whole(node)) is not None:
             yield from flush()
             if text:
-                yield text, True
+                caption = pictures or below_picture(node, figures)
+                caption = caption or node.name == "tr" and only_caption(node, text)
+                yield Caption(text) if caption else text, True
         else:
             if node.name in BLOCK:
                 yield from flush()
                 inside += node.name in PASSAGE
+                pictures += below_picture(node, figures)
             links += node.name == "a"
             stack.append((node, iter(node.children)))
 
