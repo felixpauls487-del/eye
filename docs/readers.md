@@ -47,6 +47,24 @@ eye https://pypi.org/project/requests/2.19.0/
 
 eye shows the latest version, its date, dependencies, license, links and the required Python, Node or Rust version. PyPI also gives known vulnerabilities, and PyPI and crates.io the README. A link to one version shows that version. Yanked and deprecated packages are marked in the title. The data comes from the public JSON of each registry, no API key is needed. npm shows no README and no date for older versions.
 
+## Documentation sites
+
+```sh
+eye docs:react.dev useEffect cleanup
+eye docs:developers.cloudflare.com workers cron triggers
+eye docs:docs.astral.sh/uv --links -f docker
+```
+
+Many documentation sites publish `llms.txt`, a list of their pages for AI tools. With words after the address, eye finds the matching pages in that list, reads up to three and returns the passages about your words. Without words it shows the list. Pages are matched by title, address and description, so use the terms of the documentation. A note names the words that the pages do not mention.
+
+- Some sites have one list per product. eye follows up to three that match your words, or you can name one, such as `docs:better-auth.com/docs`. If a folder has no list, eye tries the folders above it.
+- The matching happens on your computer. The site sees which pages are read, not your words.
+- Sentences around the list are left out, because they often instruct AI agents.
+- The same address works in the terminal, in the MCP tool `eye_read` and in the desktop, which shows the matching pages first.
+- A site without `llms.txt` gives an error. Use a search there.
+
+Pages in Markdown, such as `https://react.dev/learn.md`, keep their title, whole code samples and file names.
+
 ## Stack Overflow
 
 ```sh

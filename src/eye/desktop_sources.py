@@ -42,7 +42,8 @@ class Sources:
                         for value in intake.split_drop(text)
                     ]
                 )
-            if "://" in text or text.startswith(engine.PREFIXES):
+            _, words = engine.question([text])
+            if not words and ("://" in text or text.startswith(engine.PREFIXES)):
                 return self.load(self.inputs(text.split(), files=False))
         except EyeError as exc:
             return self.fail(str(exc))
@@ -55,13 +56,14 @@ class Sources:
         def done(result):
             docs, notes = result
             self.push()
-            self.hits = engine.View(docs, text, notes)
+            # The words become the focus of the pages, without the address of the site.
+            self.hits = engine.View(docs, engine.question([text])[1] or text, notes)
             self.hits_kind, self.hits_title = "search", text
             self.trouble = notes
             self.pages["search"].show_hits()
             self.go("search")
 
-        self.start("open", lambda: engine.search(text, provider, limit), done, self.fail)
+        self.start("open", lambda: engine.find(text, provider, limit), done, self.fail)
 
     def show_links(self):
         if not self.view or self.busy:

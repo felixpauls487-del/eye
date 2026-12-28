@@ -3,6 +3,7 @@
 import re
 from urllib.parse import quote, unquote, urlencode
 
+from . import markdown
 from .net import EyeError, get
 from .read import Document, clean, feed, parse
 
@@ -46,41 +47,6 @@ def listed(names):
     names = list(dict.fromkeys(names))
     more = f" and {len(names) - LISTED} more" if len(names) > LISTED else ""
     return ", ".join(names[:LISTED]) + more
-
-
-def markdown(text):
-    """Split a README into paragraphs and fenced code. Badges and HTML tags are dropped."""
-    blocks, lines, code = [], [], None
-
-    def paragraph():
-        block = clean(re.sub(r"</?[a-zA-Z][^<>]*>|<!--.{0,300}?-->", " ", " ".join(lines)))
-        if block and not re.fullmatch(r"[=\-~*_#| ]+", block):
-            blocks.append(block)
-        lines.clear()
-
-    for line in text.replace("\r", "").split("\n"):
-        fence = re.match(r"\s*(```|~~~)", line)
-        if code is not None:
-            if fence:
-                if any(map(str.strip, code)):
-                    blocks.append("~~~\n" + "\n".join(code).strip("\n") + "\n~~~")
-                code = None
-            else:
-                code.append(line)
-            continue
-        line = re.sub(r"\[?!\[[^\]]{0,300}\]\([^)]{0,900}\)(?:\]\([^)]{0,900}\))?", "", line)
-        if fence:
-            paragraph()
-            code = []
-        elif not line.strip() or re.match(r"\s*(?:#|[-*+] |\d+\. |\|)", line):
-            paragraph()
-            lines.append(line.strip().lstrip("#"))
-        else:
-            lines.append(line.strip())
-    if code:
-        lines = code
-    paragraph()
-    return blocks
 
 
 def document(name, registry, url, version, facts, links, body, pinned):
@@ -154,7 +120,7 @@ def pypi(name, version=""):
         "Summary": clean(info.get("summary") or ""),
     }
     links = [("Homepage", info.get("home_page")), *(info.get("project_urls") or {}).items()]
-    body = markdown(info.get("description") or "")
+    _, body, _ = markdown.read(info.get("description") or "")
     url = f"https://pypi.org/project/{info['name']}/" + (f"{version}/" if version else "")
     return document(info["name"], "PyPI", url, info["version"], facts, links, body, version)
 
