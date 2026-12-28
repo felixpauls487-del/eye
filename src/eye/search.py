@@ -18,7 +18,7 @@ from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
 from . import cache, llms, sites
-from .compact import WORD
+from .compact import WORD, fold
 from .forms import COMMON, SMALL, related
 from .net import EyeError, check_url, get
 from .read import Document, clean, feed
@@ -272,17 +272,21 @@ def collect(name, query, limit, again=True):
     return docs, "" if docs else f"{name}: no results"
 
 
+def plainly(text):
+    return fold(text).replace("ё", "е")
+
+
 def matched(target, text):
     """Words of the query in a text, also in another form or as the start of a longer word."""
     words = {part for w in WORD.findall(text.casefold()) for part in (w, *w.split("_"))}
     forms = related(target, words)
-    long = [w for w in words if len(w) > 2]
+    long = [w for w in words if len(w) > 3]  # Not ada in adapter
     return {
         w
         for w in target
         if w in words
         or forms[w]
-        or (len(w) > 2 and any(x.startswith(w) or w.startswith(x) for x in long))
+        or (len(w) > 3 and any(x.startswith(w) or w.startswith(x) for x in long))
     }
 
 
@@ -307,15 +311,19 @@ def rank(query, docs):
     rows = [row for row in rows if row[1]] or [row for row in rows if row[2]]
     # Half of the query is enough, or less when nothing has that much.
     floor = min(0.5, 0.7 * max((part(every) for _, _, every in rows), default=0))
-    scores = []
+    scores, place = [], Counter()
+    asked = set(WORD.findall(plainly(query)))
     for doc, head, every in rows:
         title, share = part(head), part(every)
+        place[doc.source] += 1
         if share < floor:
             continue
-        score = TRUST.get(doc.source, 0.3) + 2 * title + share
-        words = {w for w in WORD.findall(doc.title.casefold()) if len(w) > 1}
-        words -= COMMON | SMALL
-        if doc.source in ("wiki", "mdn", "docs") and words and words <= matched(words, query):
+        # Each source has its own idea of the best result, such as the best known person.
+        score = TRUST.get(doc.source, 0.3) + 2 * title + share - 0.1 * place[doc.source]
+        if doc.source == "stack" and " · 0 answers" in doc.blocks[0]:
+            score -= 1
+        words = {w for w in WORD.findall(plainly(doc.title)) if len(w) > 1} - COMMON - SMALL
+        if doc.source in ("wiki", "mdn", "docs") and words and words <= asked:
             score += title  # The title is the query itself, as in an encyclopedia.
         scores.append((score, doc))
     found, used = [], Counter()

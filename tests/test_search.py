@@ -40,6 +40,25 @@ def test_an_encyclopedia_article_beats_questions_about_the_word():
         assert search.rank(query, docs)[0].title == "Speed of light"
 
 
+def test_the_order_of_a_source_decides_between_equal_results():
+    docs = [
+        result("wiki", "Гагарин, Юрий Алексеевич", "Советский космонавт"),
+        result("wiki", "Гагарины", "Дворянский род"),
+        result("wiki", "Гагарин (город)", "Город в Смоленской области"),
+    ]
+    assert [doc.title for doc in search.rank("кто такой гагарин", docs)][0] == docs[0].title
+    hole = [result("stack", "Черная дыра в сети"), result("wiki", "Чёрная дыра", "Область")]
+    assert search.rank("черная дыра", hole)[0].source == "wiki"
+
+
+def test_a_question_without_answers_comes_later():
+    docs = [
+        result("stack", "Vite proxy fails", "9 votes · 0 answers · vite"),
+        result("stack", "Vite proxy setup", "1 votes · 2 answers · answered · vite"),
+    ]
+    assert search.rank("vite proxy", docs)[0].title == "Vite proxy setup"
+
+
 def test_several_sources_share_the_first_places():
     docs = [result("stack", f"Docker compose healthcheck {n}", "5 votes") for n in range(5)]
     docs.append(result("docs", "Compose healthcheck", "", "https://docs.docker.com/compose/"))
@@ -53,6 +72,7 @@ def test_rare_words_decide_and_a_partial_match_is_better_than_nothing():
     code = result("mdn", "flatMap", "глубина вложенности массива")
     assert search.rank("байкал глубина", [code, lake]) == [lake]
     assert search.rank("zebra", [code, lake]) == []
+    assert search.rank("ada lovelace", [result("stack", "Adapter in Android")]) == []
 
 
 @pytest.mark.parametrize(
