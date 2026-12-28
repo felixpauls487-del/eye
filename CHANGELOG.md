@@ -1,16 +1,27 @@
 # Changelog
 
-## 0.7.3 • 2026-12-28
+## 0.7.5 • 2026-12-28
 
 Added
 
-- Connect eye to Claude Code, Cursor or VS Code with one command, such as `eye --setup cursor`. Your other settings stay, and the previous file is saved as `mcp.json.bak`. Add `--print` to only see the settings.
+- Connect eye to Claude Code, Cursor or VS Code with one command, such as `eye --setup cursor`, or with a button in the desktop settings. Your other settings stay, and the previous file is saved as `mcp.json.bak`.
 - Find a page of a documentation site, such as `eye docs:react.dev useEffect cleanup`. eye chooses pages from the site's `llms.txt`, reads them and returns the passages about your words. `docs:react.dev` alone shows the list of pages. It works in the terminal, the desktop and the MCP tool `eye_read`.
+- Search the documentation of about 30 technologies with `-s docs` and MDN with `-s mdn`.
+- See examples on the start page of the desktop and pick a documentation site after typing `docs:`. `Eye-Desktop.exe --mcp` serves AI programs without a window.
+- Read a page again at once. Copies stay on your disk for 30 minutes. Comparisons and reloads still read the live page, and `--fresh` does so for one command.
 - Show the product name and version in the properties of the Windows executables.
+
+Changed
+
+- Rank search results by the words of the query and drop unrelated ones. When DuckDuckGo does not answer within a second, eye asks documentation sites, Stack Overflow, MDN, Wikipedia, Hacker News and GitHub. On 26 new queries without DuckDuckGo the expected page came first for 20 instead of 7, in 0.7 seconds instead of 4.8.
+- Keep the answer in short excerpts more often. On 53 pages with one question each, the automatic excerpt contains the answer on 47 instead of 41, with 2% more tokens. Long paragraphs are split, headings count for the text below them, and short pages are no longer cut below 600 tokens.
 
 Fixed
 
+- Answer questions such as "what is X" and "кто такой X" with the definition. Question words no longer outweigh the subject.
+- Recognize Russian words with stress marks, such as the name in the first sentence of a Wikipedia article.
 - Read Markdown pages, such as `https://react.dev/learn.md`, with their own title, paragraphs, links and whole code samples. Before, every line was a separate passage under the name of the site.
+- Show characters such as & in search results instead of their HTML codes.
 
 The first comparison with an older snapshot of a Markdown page can show its text as new.
 

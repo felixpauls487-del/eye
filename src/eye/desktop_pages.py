@@ -1058,9 +1058,11 @@ class SettingsPage(QWidget):
             )
         self.folder.setText(w.t("Folder: ", "Папка: ") + str(w.state_folder()))
         size = cache.size()
+        amount = f"{size / 1e6:.1f}"
         self.copies.setEnabled(bool(size))
         self.copies.setText(
-            w.t("Delete", "Удалить") + (f"  {size / 1e6:.1f} " + w.t("MB", "МБ") if size else "")
+            w.t("Delete", "Удалить")
+            + (w.t(f"  {amount} MB", f"  {amount.replace('.', ',')} МБ") if size else "")
         )
 
 

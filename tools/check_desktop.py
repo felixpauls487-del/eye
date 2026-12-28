@@ -391,7 +391,7 @@ def check_connect(root, app, window):
     cache.save(WEB, WEB, "text " * 40000, "text/plain")
     window.go("settings")
     page.sync()
-    assert page.copies.isEnabled() and "0.2 МБ" in page.copies.text()
+    assert page.copies.isEnabled() and "0,2 МБ" in page.copies.text()
     page.copies.click()
     assert not page.copies.isEnabled() and not cache.size()
 

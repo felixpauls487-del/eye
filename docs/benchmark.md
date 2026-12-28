@@ -1,42 +1,42 @@
 # How much context does eye save?
 
-We ran 14 live cases twice on 2026-12-28 UTC with v0.7.3. The counts and anchor checks matched across both runs. There were no manual token budgets, and every case except the list of search results had a focus phrase. The set is small and weighted toward developer documentation. Run it again from a checkout with eye installed.
+We ran 14 live cases twice on 2026-12-28 UTC with v0.7.5. The counts and anchor checks matched across both runs. There were no manual token budgets, and every case except the list of search results had a focus phrase. The set is small and weighted toward developer documentation. Run it again from a checkout with eye installed.
 
 ```sh
 python examples/benchmark.py
 ```
 
-## v0.7.3, 2026-12-28
+## v0.7.5, 2026-12-28
 
 | Page | Full | eye | Saved | Anchor kept |
 | --- | ---: | ---: | ---: | :---: |
 | Short page | 41 | 41 | 0.0% | yes |
-| Python JSON | 5,837 | 714 | 87.8% | yes |
-| Python asyncio | 10,626 | 1,176 | 88.9% | yes |
-| SQLite | 2,922 | 717 | 75.5% | yes |
-| RTK README | 3,642 | 894 | 75.5% | yes |
+| Python JSON | 5,837 | 681 | 88.3% | yes |
+| Python asyncio | 10,626 | 1,168 | 89.0% | yes |
+| SQLite | 2,922 | 710 | 75.7% | yes |
+| RTK README | 3,642 | 896 | 75.4% | yes |
 | Agent Reach README | 4,513 | 355 | 92.1% | yes |
-| Rust Book | 3,140 | 769 | 75.5% | yes |
+| Rust Book | 3,140 | 768 | 75.5% | yes |
 | Search, Russian results | 477 | 477 | 0.0% | yes |
-| Search, two pages read | 10,756 | 1,186 | 89.0% | yes |
+| Search, two pages read | 10,756 | 1,170 | 89.1% | yes |
 | Git Book, Russian | 4,421 | 1,092 | 75.3% | yes |
-| Wikipedia, Russian | 13,751 | 1,186 | 91.4% | yes |
+| Wikipedia, Russian | 13,751 | 1,183 | 91.4% | yes |
 | Python asyncio, other form | 10,626 | 1,175 | 88.9% | yes |
-| Git Book, other form | 4,421 | 1,093 | 75.3% | yes |
-| Wikipedia, other form | 13,751 | 1,112 | 91.9% | yes |
-| **Total** | **88,924** | **11,987** | **86.5%** | **14/14** |
+| Git Book, other form | 4,421 | 1,090 | 75.3% | yes |
+| Wikipedia, other form | 13,751 | 1,005 | 92.7% | yes |
+| **Total** | **88,924** | **11,811** | **86.7%** | **14/14** |
 
 | Version | Full | eye | Anchors kept |
 | --- | ---: | ---: | ---: |
 | v0.6.0 | 88,480 | 13,286 | 12/14 |
 | v0.6.1 | 88,480 | 13,283 | 14/14 |
 | v0.7.0 | 88,924 | 11,987 | 14/14 |
-| v0.7.3 | 88,924 | 11,987 | 14/14 |
+| v0.7.5 | 88,924 | 11,811 | 14/14 |
 
-- v0.7.3 changed how Markdown pages are read. None of these cases is one, so the numbers stay.
+- v0.7.5 splits long paragraphs, so a match brings fewer other sentences with it.
 - v0.7.0 stops when nothing else matches the focus. This saves the most on "Python JSON" and "Agent Reach README". Pages where matching text fills the budget stay the same.
 - **Full** is slightly higher, because v0.7.0 keeps text outside paragraphs that earlier versions dropped.
-- The first seven rows are the original set: 30,721 tokens before and 4,666 after (84.8%). On 2026-12-24 v0.1.0 and v0.2.0 both gave 30,635 and 5,874 (80.8%).
+- The first seven rows are the original set: 30,721 tokens before and 4,619 after (85.0%). On 2026-12-24 v0.1.0 and v0.2.0 both gave 30,635 and 5,874 (80.8%).
 - A list of search results is short, so eye returns it whole and saves nothing.
 - In the "other form" rows no focus word matches the passage exactly. v0.6.0 compared exact words and lost two of the three passages.
 
