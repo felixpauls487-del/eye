@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.7 • 2026-12-28
+
+Changed
+
+- Prefer the text over the captions of pictures in excerpts. Captions often repeat the words of the question and say little about them. On 90 Wikipedia articles, excerpts of the usual size have 2 captions instead of 60 and short ones have none, with as many definitions as before. The full text of a page still has its captions.
+
 ## 0.7.6 • 2026-12-28
 
 Added
@@ -8,7 +14,7 @@ Added
 
 Fixed
 
-- Keep abbreviations, initials and text in brackets inside their sentence. A definition such as "Фотосинтез (от др.-греч. φῶς) — …" is no longer cut after "греч.". For "what is X" the excerpt contains the definition on 82 of 90 Wikipedia articles instead of 68.
+- Keep abbreviations, initials and text in brackets inside their sentence. A definition such as "Фотосинтез (от др.-греч. φῶς) — …" is no longer cut after "греч.". For "what is X" the excerpt contains the definition on 85 of 90 Wikipedia articles instead of 70.
 - Find a definition below a long table, or with a footnote or brackets before it.
 
 ## 0.7.5 • 2026-12-28
