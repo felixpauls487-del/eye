@@ -21,6 +21,7 @@ from eye import (
     cache,
     clients,
     desktop_connect,
+    desktop_intro,
     desktop_sounds,
     engine,
 )
@@ -590,6 +591,54 @@ def check_simple(app, window):
     assert not window.expert and start.stack.currentWidget() is start.simple
 
 
+def check_intro(app):
+    """The number follows finished work, then the eye opens over the finished window."""
+    seen = []
+    window = Window("ru", seen.append)
+    assert seen == sorted(seen) and len(seen) > 5 and seen[-1] < 1
+
+    sleep = desktop_intro.Sleep(window.colors)
+    # The check of the packaged app waits for the title of the main window.
+    assert sleep.windowTitle() != window.windowTitle()
+    sleep.show()
+    sleep.done = 0.3
+    until = time.monotonic() + 5
+    sleep.wait(lambda: sleep.shown >= 0.3 or time.monotonic() > until)
+    assert sleep.shown == 0.3
+    started = time.monotonic()
+    desktop_intro.load(sleep)
+    assert sleep.done == 0.6 and time.monotonic() - started < 10
+    parts, desktop_intro.PARTS = desktop_intro.PARTS, ("missing",)
+    try:
+        desktop_intro.load(sleep)
+    except ImportError:
+        pass
+    else:
+        raise AssertionError("a failed import must stop the start")
+    finally:
+        desktop_intro.PARTS = parts
+    sleep.close()
+    sleep.wait(lambda: False)  # A closed window ends the wait.
+
+    window.show()
+    logo = window.pages["search"].logos[0]
+    wake = desktop_intro.Wake(window, logo)
+    for now in (0, 0.2, 0.5, 0.75, 1, desktop_intro.WAVE[1]):
+        wake.now = now
+        assert not wake.grab().isNull()
+    # At the end only the window itself is left.
+    assert wake.grab().toImage().pixelColor(5, 5) == window.grab().toImage().pixelColor(5, 5)
+    QTest.mouseClick(wake, Qt.MouseButton.LeftButton)
+    assert wake.isHidden() and not wake.timer.isActive()
+    wake = desktop_intro.Wake(window, logo)
+    until = time.monotonic() + 5
+    while wake.timer.isActive() and time.monotonic() < until:
+        app.processEvents()
+        time.sleep(0.005)
+    assert wake.isHidden()
+    window.close()
+
+
 def check_code():
     """Line numbers stand above the code, and the fence itself stays hidden."""
     lines = ["Text", "~~~ L3-4 Client", "def send():", "    pass", "~~~", "~~~", "plain", "~~~"]
@@ -660,11 +709,12 @@ def test_window(root, app, *, screenshots=False):
     check_simple(app, window)
     check_sounds(app, window)
     window.close()
+    check_intro(app)
     print(
         "Verified desktop",
         __version__,
         sys.platform,
-        "files, budget, snapshots, search, links, history, desk, agents, themes, language, simple view, sounds",
+        "files, budget, snapshots, search, links, history, desk, agents, themes, language, simple view, sounds, start",
     )
 
 

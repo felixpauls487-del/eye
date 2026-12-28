@@ -6,7 +6,6 @@ the command palette and AI programs are in the desktop_* modules. Network and se
 
 import json
 import os
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from importlib.util import find_spec
@@ -43,7 +42,7 @@ from .desktop_pages import (
 )
 from .desktop_sounds import Sounds
 from .desktop_sources import Sources
-from .desktop_theme import DARK, LIGHT, icon, mark, stylesheet
+from .desktop_theme import DARK, icon, mark, palette, stylesheet
 from .desktop_widgets import BusyLine, Overlay, Toast, column, frame, label, restyle, row
 from .menu import SOURCES, language
 from .net import EyeError
@@ -100,8 +99,10 @@ def installed(*modules):
 
 
 class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
-    def __init__(self, lang=None):
+    def __init__(self, lang=None, step=None):
         super().__init__()
+        # Hears how much of the window is built, from 0 to 1.
+        self.step = step or (lambda share: None)
         saved = self.saved()
         env = language() if os.getenv("EYE_LANG") else None
         self.ru = (lang or env or saved.get("lang") or language()) == "ru"
@@ -185,7 +186,9 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.sounds.turn(saved.get("sounds") is True)
         QApplication.styleHints().colorSchemeChanged.connect(self.follow_system)
         QApplication.instance().focusChanged.connect(self.keep_focus)
+        self.step(0.6)
         self.apply_theme()
+        self.step(0.9)
         self.show_mode()
         self.pages["search"].show_hits()
         self.pages["read"].rebuild()
@@ -380,15 +383,19 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         self.overlay = Overlay(self)
         self.toast = Toast(self)
         self.pages = {}
-        for key, page in (
-            ("search", SearchPage),
-            ("read", ReadPage),
-            ("desk", DeskPage),
-            ("ai", AiPage),
-            ("settings", SettingsPage),
+        for i, (key, page) in enumerate(
+            (
+                ("search", SearchPage),
+                ("read", ReadPage),
+                ("desk", DeskPage),
+                ("ai", AiPage),
+                ("settings", SettingsPage),
+            ),
+            1,
         ):
             self.pages[key] = page(self)
             self.stack.addWidget(self.pages[key])
+            self.step(i / 10)
         self.dropzone = QLabel(self)
         self.dropzone.setObjectName("dropzone")
         self.dropzone.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -500,17 +507,7 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
             self.show_size(self.report.stats)
 
     def apply_theme(self):
-        hints = QApplication.styleHints()
-        if hasattr(hints, "setColorScheme"):  # Qt 6.8. Title bars and file dialogs match.
-            hints.setColorScheme(
-                {"dark": Qt.ColorScheme.Dark, "light": Qt.ColorScheme.Light}.get(
-                    self.theme, Qt.ColorScheme.Unknown
-                )
-            )
-        light = self.theme == "light" or (
-            self.theme == "system" and hints.colorScheme() == Qt.ColorScheme.Light
-        )
-        self.colors = LIGHT if light else DARK
+        self.colors = palette(self.theme)
         self.drawn = {}
         self.setStyleSheet(stylesheet(self.colors))
         self.sites.popup().setStyleSheet(stylesheet(self.colors))
@@ -1083,22 +1080,3 @@ class Window(Sources, DeskActions, AiActions, Commands, Connect, QWidget):
         QApplication.instance().focusChanged.disconnect(self.keep_focus)
         self.pool.shutdown(wait=False, cancel_futures=True)
         super().closeEvent(event)
-
-
-def run(values, lang):
-    app = QApplication.instance() or QApplication(["eye-desktop"])
-    app.setApplicationName("Eye Desktop")
-    app.setStyle("Fusion")
-    window = Window(lang)
-    window.show()
-    if values:
-        window.add(values)
-    code = app.exec()
-    if window.working:
-        # Python joins worker threads at exit. An unfinished download would keep an
-        # invisible process alive. Workers never write snapshots or user files.
-        for stream in (sys.stdout, sys.stderr):
-            if stream:
-                stream.flush()
-        os._exit(code)
-    return code

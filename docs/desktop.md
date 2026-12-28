@@ -15,6 +15,8 @@ On minimal Linux systems, Qt needs a working desktop display and its graphics li
 
 The narrow menu on the left switches between five sections. The bar at the top works everywhere.
 
+While Eye loads, it shows a sleeping eye and the progress. Then the eye opens and colors the window. A click skips this. If animations are off in Windows, Eye opens the window as soon as it is ready.
+
 **Start.** Three buttons cover the common tasks. **Find an answer** puts the cursor into the top bar for your question. **Shorten a page or file** asks for a link or a file. **Connect eye to my AI** opens the settings of Claude Code, Cursor and VS Code. The examples below them go to the top bar, where Enter opens them.
 
 **Simple view and view for experts.** Eye starts in the simple view. Switch in Settings or with Ctrl+K. The view for experts adds the exact token budget with its slider, and a start page with short addresses such as `docs:` and `pypi:`. Everything else is the same in both.
@@ -62,6 +64,7 @@ Terminal applications receive dropped paths as text when supported by the host. 
 
 **macOS, Linux и Windows с Python 3.10+.** Выполните команду установки из начала страницы. Запустите `eye-desktop --lang ru` или `eye --desktop --lang ru`. Для ускорения на Rust можно установить пакет своей архитектуры из релиза с опцией `[desktop]`.
 
+- **Запуск.** Пока Eye загружается, на экране спящий глаз и проценты. Потом глаз открывается, и окно окрашивается. Щелчок пропускает это. Если в Windows отключены эффекты анимации, окно откроется сразу после загрузки.
 - **Начало.** Три кнопки для частых задач. «Найти ответ» ставит курсор в верхнюю строку, «Сократить страницу или файл» просит ссылку или файл, «Подключить к моему ИИ» открывает настройки Claude Code, Cursor и VS Code. Примеры под ними попадают в верхнюю строку, Enter их откроет.
 - **Простой вид и вид для опытных.** Сначала включён простой. Переключить его можно в настройках или через Ctrl+K. Вид для опытных добавляет точный бюджет токенов с ползунком и начальную страницу с короткими адресами вроде `docs:` и `pypi:`. Всё остальное одинаково.
 - **Поиск.** Введите запрос в верхней строке, рядом выберите источник или оставьте **Авто**. Пробел отмечает до пяти результатов, Enter открывает. Кнопки «Назад» и «Вперёд» возвращают к десяти последним экранам без повторной загрузки.
