@@ -6,6 +6,7 @@ import pytest
 
 from eye import cache, llms, search, sites
 from eye.net import EyeError, Response
+from eye.phrases import about_keenable
 from eye.read import Document
 
 
@@ -289,6 +290,35 @@ def test_keenable_answers_with_permission(monkeypatch):
     search.agree(False)
     search.agree(False)  # Twice is fine
     assert not search.agreed()
+
+
+def test_the_text_names_every_case_that_asks_keenable(monkeypatch):
+    """People agree to this text, so it has to match what `automatic` does."""
+
+    def slow():
+        time.sleep(0.3)
+        return [result("web", "Late")], ""
+
+    cases = {
+        "finds nothing": lambda: ([], "web: no results"),
+        "is unavailable": lambda: ([], "web: DuckDuckGo unavailable"),
+        "takes longer than a second": slow,
+    }
+    monkeypatch.setattr(search, "HEDGE", 0.05)
+    search.agree(True)
+    for words, web in cases.items():
+        asked = []
+
+        def collect(name, query, limit, web=web, asked=asked):
+            asked.append(name)
+            return web() if name == "web" else ([result("web", "Page")], "")
+
+        monkeypatch.setattr(search, "collect", collect)
+        monkeypatch.setattr(search, "silent_until", 0)
+        search.search("page", "auto", 5)
+        assert asked == ["web", "keenable"], words
+        assert words in " ".join(about_keenable(False))
+    assert "ничего не нашёл, недоступен или не ответил за секунду" in " ".join(about_keenable(True))
 
 
 def test_keenable_stays_silent_while_duckduckgo_answers(monkeypatch):

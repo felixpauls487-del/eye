@@ -35,7 +35,7 @@ eye --keenable on    # shows what is sent, then asks
 eye --keenable off
 ```
 
-In the terminal reader type `/keenable`. eye then asks Keenable only when DuckDuckGo does not answer. Keenable receives your query and IP address, keeps them for a time it does not state and may use them to improve and train its products. Its [terms](https://keenable.ai/terms) apply. The choice is a file named `keenable-allowed` in the folder of your snapshots. The MCP server follows it and cannot change it.
+In the terminal reader type `/keenable`. eye still asks DuckDuckGo first. Your query goes to Keenable when DuckDuckGo finds nothing, is unavailable or takes longer than a second. After a failure eye skips DuckDuckGo for ten minutes, and queries go to Keenable at once. Keenable receives your query and IP address, keeps them for a time it does not state and may use them to improve and train its products. Its [terms](https://keenable.ai/terms) apply. The choice is a file named `keenable-allowed` in the folder of your snapshots. The MCP server follows it and cannot change it.
 
 On 2026-12-28 we tried 26 queries about programming and facts that the ranking had not seen, on a network where DuckDuckGo does not answer. The expected page came first for 20 of them and was among the first five for 25. Before the change it was 7 and 8. An answer took less than a second instead of five.
 

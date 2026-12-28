@@ -32,7 +32,7 @@ HELP = """  Enter search terms, a URL, gh:owner/repo, yt:VIDEO_ID or r:Python.
   /context         Leave comparison without saving
   /full            Toggle full extracted text
   /source wiki     Set the search provider
-  /keenable        Search the whole web when DuckDuckGo does not answer
+  /keenable        Search the whole web when DuckDuckGo has no quick answer
   /file PATH       Read local text, HTML or PDF
   /save PATH       Save this excerpt to a new .txt or .md file
   /demo            Try the bundled article

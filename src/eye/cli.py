@@ -131,7 +131,7 @@ First use downloads the cl100k_base vocabulary. See /help inside the reader.""",
     p.add_argument(
         "--keenable",
         choices=("on", "off"),
-        help="search the whole web when DuckDuckGo does not answer (asks first)",
+        help="search the whole web when DuckDuckGo has no quick answer (asks first)",
     )
     p.add_argument("--demo", action="store_true", help="read a bundled sample")
     backend = " (Rust)" if _native.available() else ""

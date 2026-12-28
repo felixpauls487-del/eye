@@ -504,16 +504,18 @@ def about_keenable(ru):
     """What a person agrees to. The desktop, the terminal and the command line show the same."""
     if ru:
         return [
-            "Когда DuckDuckGo не отвечает, eye может искать по всему интернету через сервис "
-            "Keenable. Это бесплатно, регистрация не нужна.",
+            "eye сначала ищет в DuckDuckGo. Если он ничего не нашёл, недоступен или не ответил за "
+            "секунду, eye может спросить Keenable. Этот сервис ищет по всему интернету бесплатно и "
+            "без регистрации.",
             "Keenable получает текст запроса и ваш IP-адрес. Сервис хранит их, срок не называет и "
             "может улучшать и обучать на них свои продукты. Страницы, которые вы открываете, и ваши "
             "файлы туда не отправляются.",
             f"Включая поиск, вы соглашаетесь с условиями сервиса: {KEENABLE}",
         ]
     return [
-        "When DuckDuckGo does not answer, eye can search the whole web with a service called "
-        "Keenable. It is free and needs no account.",
+        "eye asks DuckDuckGo first. When it finds nothing, is unavailable or takes longer than a "
+        "second, eye can ask Keenable. This service searches the whole web, free and without an "
+        "account.",
         "Keenable receives the words of your search and your IP address. It keeps them, does not "
         "say for how long, and may use them to improve and train its products. The pages you open "
         "and your files are not sent there.",
