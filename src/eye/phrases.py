@@ -199,6 +199,18 @@ RULES = tuple(
             "",
             "Ищу в документации, Stack Overflow, MDN, Википедии, Hacker News и GitHub",
         ),
+        (r"Using Keenable", "", "Использую Keenable"),
+        (r"Keenable did not answer", "", "Keenable тоже не ответил"),
+        (
+            r"To search the whole web, turn on Keenable: eye --keenable on",
+            "To search the whole web, turn on Keenable in Settings",
+            "Чтобы искать по всему интернету, включите Keenable в настройках",
+        ),
+        (
+            r"Cannot save the choice\. Check EYE_STATE_DIR",
+            "",
+            "Не удалось сохранить выбор. Проверьте папку в EYE_STATE_DIR",
+        ),
         (r"DuckDuckGo did not answer a moment ago", "", "DuckDuckGo недавно не ответил"),
         (r"DuckDuckGo is slow", "", "DuckDuckGo отвечает слишком медленно"),
         (
@@ -435,6 +447,11 @@ TERMINAL = tuple(
             r"Cannot store baseline\. Check EYE_STATE_DIR",
             "Нет доступа к папке снимков. Проверьте EYE_STATE_DIR",
         ),
+        (
+            r"To search the whole web, turn on Keenable: eye --keenable on",
+            "Чтобы искать по всему интернету, введите /keenable",
+        ),
+        (r"Use /keenable on or /keenable off", "Введите /keenable on или /keenable off"),
         (r"Unknown agent\. Try eye --agents", "Нет такого профиля. Список открывает F6"),
         (r"Choose a source from (.+)", r"Выберите источник поиска: \1"),
         (r"Choose a source", "Укажите файлы или ссылки после /batch"),
@@ -478,6 +495,30 @@ TERMINAL = tuple(
         (r"Unknown command\. Type /help", "Нет такой команды. Введите /help"),
     )
 )
+
+
+KEENABLE = "https://keenable.ai/terms"
+
+
+def about_keenable(ru):
+    """What a person agrees to. The desktop, the terminal and the command line show the same."""
+    if ru:
+        return [
+            "Когда DuckDuckGo не отвечает, eye может искать по всему интернету через сервис "
+            "Keenable. Это бесплатно, регистрация не нужна.",
+            "Keenable получает текст запроса и ваш IP-адрес. Сервис хранит их, срок не называет и "
+            "может улучшать и обучать на них свои продукты. Страницы, которые вы открываете, и ваши "
+            "файлы туда не отправляются.",
+            f"Включая поиск, вы соглашаетесь с условиями сервиса: {KEENABLE}",
+        ]
+    return [
+        "When DuckDuckGo does not answer, eye can search the whole web with a service called "
+        "Keenable. It is free and needs no account.",
+        "Keenable receives the words of your search and your IP address. It keeps them, does not "
+        "say for how long, and may use them to improve and train its products. The pages you open "
+        "and your files are not sent there.",
+        f"By turning it on you accept the terms of the service: {KEENABLE}",
+    ]
 
 
 def explain(text, ru):

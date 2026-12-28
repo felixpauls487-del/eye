@@ -1,10 +1,11 @@
+import io
 import json
 import re
 import sys
 
 import pytest
 
-from eye import __version__, cli, engine
+from eye import __version__, cli, engine, search
 from eye.net import EyeError
 from eye.read import Document
 from eye.shell import Session, interact
@@ -64,6 +65,38 @@ def test_failed_command_does_not_destroy_view(tmp_path):
     assert dest.read_text(encoding="utf-8") == original.report.text
     with pytest.raises(EyeError, match="exists"):
         session.save(str(dest))
+
+
+def test_keenable_in_the_reader():
+    session = Session(budget=40)
+    assert session.command("/keenable")
+    assert "accept the terms" in session.current.report.text and not session.full
+    assert (
+        "It is off" in session.current.report.text and "IP address" in session.current.report.text
+    )
+    session.command("/keenable on")
+    assert search.agreed() and "It is on" in session.current.report.text
+    session.keenable("off", ru=True)
+    assert not search.agreed() and "Сейчас выключено" in session.current.report.text
+    with pytest.raises(EyeError, match="/keenable on or"):
+        session.command("/keenable yes")
+
+
+@pytest.mark.parametrize(("answer", "on"), [("y", True), ("Да", True), ("", False), ("n", False)])
+def test_a_person_turns_keenable_on(monkeypatch, capsys, answer, on):
+    monkeypatch.setattr("sys.stdin", type("Keyboard", (io.StringIO,), {"isatty": lambda _: True})())
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda _: answer)
+    assert cli.main(["--keenable", "on", "--lang", "en"]) == 0
+    assert search.agreed() is on
+    assert "IP address" in capsys.readouterr().out
+    assert cli.main(["--keenable", "off"]) == 0 and not search.agreed()
+
+
+def test_a_program_cannot_turn_keenable_on(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO("y\n"))
+    assert cli.main(["--keenable", "on"]) == 1
+    assert not search.agreed() and "a person has to agree" in capsys.readouterr().err
 
 
 def test_interactive_dialog(monkeypatch, capsys):

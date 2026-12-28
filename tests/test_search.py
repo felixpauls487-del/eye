@@ -216,6 +216,106 @@ def test_nothing_found_explains_every_source(monkeypatch):
         search.search("zebra", "auto", 5)
 
 
+def test_words_for_an_action_are_not_the_topic(monkeypatch):
+    editor = result("mdn", "Как выбрать текстовый редактор?", "О чём подумать")
+    bicycle = result("wiki", "Велосипед", "Колёсное транспортное средство")
+    assert search.rank("как выбрать велосипед", [editor, bicycle]) == [bicycle]
+    assert search.rank("как выбрать велосипед", [editor]) == []
+    # Without another word the action is the topic.
+    assert search.rank("как выбрать", [editor]) == [editor]
+    asked = []
+
+    def get(url, **options):
+        asked.append(parse_qs(urlsplit(url).query)["q"][0])
+        return Response(url, '{"pages": []}', "application/json")
+
+    monkeypatch.setattr(search, "get", get)
+    search.collect("wiki", "как выбрать горный велосипед", 5)
+    assert asked == ["горный велосипед"]
+
+
+def keenable(monkeypatch, answer):
+    """Replace the network. Returns the addresses that eye asks."""
+    asked = []
+
+    def get(url, **options):
+        asked.append(url)
+        host = urlsplit(url).hostname
+        if host == "html.duckduckgo.com":
+            raise EyeError("DuckDuckGo unavailable")
+        if host != "api.keenable.ai":
+            raise EyeError(f"{host} returned HTTP 403")
+        if isinstance(answer, str):
+            raise EyeError(answer)
+        return Response(url, json.dumps({"results": answer}), "application/json")
+
+    monkeypatch.setattr(search, "get", get)
+    return asked
+
+
+PAGE = {
+    "title": "Как выбрать велосипед",
+    "url": "https://velo.example/guide",
+    "snippet": "# Выбор\n`__init__` **Рама** и [колёса](https://velo.example/w) " + "важны " * 90,
+}
+
+
+def test_no_query_goes_to_keenable_without_permission(monkeypatch):
+    asked = keenable(monkeypatch, [PAGE])
+    with pytest.raises(EyeError, match="DuckDuckGo.*eye --keenable on"):
+        search.search("как выбрать велосипед", "auto", 5)
+    assert "keenable" not in search.PROVIDERS, "no program may choose it as a source"
+    assert asked and not any("keenable" in url for url in asked)
+
+
+def test_keenable_answers_with_permission(monkeypatch):
+    asked = keenable(monkeypatch, [PAGE])
+    search.agree(True)
+    docs, notes = search.search("как выбрать велосипед", "auto", 5)
+    assert [(doc.title, doc.url, doc.source) for doc in docs] == [
+        (PAGE["title"], PAGE["url"], "web")
+    ]
+    assert (
+        docs[0].blocks[0].startswith("Выбор `__init__` Рама и колёса важны")
+        and len(docs[0].blocks[0]) <= 240
+    )
+    assert notes == ["web: DuckDuckGo unavailable. Using Keenable"]
+    query = parse_qs(urlsplit(asked[-1]).query)
+    assert query == {
+        "query": ["как выбрать велосипед"],
+        "max_results": ["5"],
+        "keenable_title": ["eye"],
+    }
+    search.agree(False)
+    search.agree(False)  # Twice is fine
+    assert not search.agreed()
+
+
+def test_keenable_stays_silent_while_duckduckgo_answers(monkeypatch):
+    asked = []
+
+    def collect(name, query, limit):
+        asked.append(name)
+        return [result("web", "Page")], ""
+
+    monkeypatch.setattr(search, "collect", collect)
+    search.agree(True)
+    assert search.search("page", "auto", 5)[1] == [] and asked == ["web"]
+
+
+def test_a_limit_of_keenable_leaves_the_other_sources(monkeypatch):
+    def collect(name, query, limit):
+        if name == "stack":
+            return [result("stack", "Useful topic answer", "1 votes")], ""
+        return [], f"{name}: HTTP 429"
+
+    monkeypatch.setattr(search, "collect", collect)
+    search.agree(True)
+    docs, notes = search.search("useful topic", "auto", 5)
+    assert [doc.source for doc in docs] == ["stack"]
+    assert "Keenable did not answer. Using" in notes[0] and "turn on" not in notes[0]
+
+
 def test_all_sources_show_the_best_first_and_keep_the_rest(monkeypatch):
     def collect(name, query, limit):
         title = {"hn": "Rust tokio select", "papers": "Something else"}.get(name)

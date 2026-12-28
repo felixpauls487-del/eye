@@ -4,13 +4,14 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from . import engine
+from . import engine, search
 from .changes import Review, review, snapshot_path
 from .compact import Report
 from .engine import View
 from .intake import PATH, batch, copy_text, split_drop
 from .net import EyeError
-from .read import read_file
+from .phrases import KEENABLE, about_keenable
+from .read import Document, read_file
 from .search import PROVIDERS
 from .terminal import DIM
 
@@ -31,6 +32,7 @@ HELP = """  Enter search terms, a URL, gh:owner/repo, yt:VIDEO_ID or r:Python.
   /context         Leave comparison without saving
   /full            Toggle full extracted text
   /source wiki     Set the search provider
+  /keenable        Search the whole web when DuckDuckGo does not answer
   /file PATH       Read local text, HTML or PDF
   /save PATH       Save this excerpt to a new .txt or .md file
   /demo            Try the bundled article
@@ -89,6 +91,33 @@ class Session:
         except (OSError, ValueError) as exc:
             raise EyeError(f"Could not save file ({type(exc).__name__})") from exc
 
+    def keenable(self, arg, ru=False):
+        """Explain the search service, or remember the answer."""
+        if arg not in ("", "on", "off"):
+            raise EyeError("Use /keenable on or /keenable off")
+        if arg:
+            search.agree(arg == "on")
+        state = (
+            (
+                "Сейчас включено. Выключить: /keenable off"
+                if ru
+                else "It is on. Turn it off: /keenable off"
+            )
+            if search.agreed()
+            else (
+                "Сейчас выключено. Включить: /keenable on"
+                if ru
+                else "It is off. Turn it on: /keenable on"
+            )
+        )
+        # The facts come before the command, and a small budget must not hide them.
+        full, self.full = self.full, True
+        try:
+            page = Document("Keenable", KEENABLE, "text", [*about_keenable(ru), state])
+            self.display(View([page]))
+        finally:
+            self.full = full
+
     def command(self, line):
         cmd, _, arg = line.partition(" ")
         arg = arg.strip()
@@ -117,6 +146,8 @@ class Session:
                 raise EyeError("Use /changes before /accept or /context")
         elif cmd == "/demo":
             self.display(engine.demo())
+        elif cmd == "/keenable":
+            self.keenable(arg)
         elif cmd in ("/back", "/forward"):
             back = cmd == "/back"
             source, dest = (self.history, self.future) if back else (self.future, self.history)
