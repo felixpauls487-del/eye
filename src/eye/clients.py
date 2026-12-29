@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -92,6 +93,16 @@ def merge(path, key, entry):
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def stored(client):
+    """The entry for eye that a client has now, or None. VS Code has no common place."""
+    claude = Path(os.getenv("CLAUDE_CONFIG_DIR") or home()) / ".claude.json"
+    path = {"claude-code": claude, "cursor": home() / ".cursor" / "mcp.json"}.get(client)
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))["mcpServers"][NAME]
+    except (AttributeError, OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def claude_code(dry_run, folder):
     add = ["mcp", "add", "--transport", "stdio", "--scope", "user", NAME, "--", *command(), "--mcp"]
     # Quote a path with spaces the way this system's terminal expects.
@@ -104,8 +115,17 @@ def claude_code(dry_run, folder):
     if not program:
         raise EyeError(f"Claude Code is not on PATH. Install it, then run: {line}")
     # Claude Code refuses a second server with the same name, so remove an earlier one first.
+    earlier = stored("claude-code")
     execute([program, "mcp", "remove", "--scope", "user", NAME])
-    done = execute([program, *add])
+    done = None
+    try:
+        done = execute([program, *add])
+    finally:
+        entry = json.dumps(earlier)
+        # On Windows claude.cmd would read these characters as commands of the shell.
+        plain = os.name != "nt" or not re.search(r"[&|<>^%!]", entry)
+        if earlier and plain and (done is None or done.returncode):
+            execute([program, "mcp", "add-json", "--scope", "user", NAME, entry])
     if done.returncode:
         raise EyeError(f"Claude Code did not add eye: {done.stderr.strip() or done.stdout.strip()}")
     return "Connected eye to Claude Code for all your projects. Start a new session to use it."
@@ -133,13 +153,10 @@ def vscode(dry_run, folder):
 
 
 def linked(client):
-    """Whether a client already starts an eye that still exists. VS Code has no common place."""
-    claude = Path(os.getenv("CLAUDE_CONFIG_DIR") or home()) / ".claude.json"
-    path = {"claude-code": claude, "cursor": home() / ".cursor" / "mcp.json"}.get(client)
+    """Whether a client already starts an eye that still exists."""
     try:
-        entry = json.loads(path.read_text(encoding="utf-8-sig"))["mcpServers"][NAME]
-        return bool(shutil.which(entry["command"]))
-    except (AttributeError, OSError, ValueError, KeyError, TypeError):
+        return bool(shutil.which(stored(client)["command"]))
+    except (AttributeError, OSError, KeyError, TypeError):
         return False
 
 

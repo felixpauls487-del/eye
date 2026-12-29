@@ -25,6 +25,9 @@ def read(html):
         ("<table><tr><td>a<td>b<tr><td>c<td>d</table>", ["a | b", "c | d"]),
         ("<table><thead><tr><th>N<tbody><tr><td>1</table>", ["N", "1"]),
         ("<p>One<table><tr><td><p>Cell<p>Inside</table><p>Two", ["One", "Cell", "Inside", "Two"]),
+        ("<table><tr><td><p>timeout</p><td><p>30 s</p></table>", ["timeout | 30 s"]),
+        ("<table><tr><td><p>a<p>b<td>c</table>", ["a b | c"]),
+        (f"<table><tr><td><p>{LONG * 9}<p>b<td><p>c</table>", [LONG * 9, "b", "c"]),
         ("<p>One <b>bold<p>Two</b> end", ["One bold", "Two end"]),
         ("<p>a<br>b</p>", ["a b"]),
         ("<p>First<br><br>Second</p>", ["First", "Second"]),
@@ -42,13 +45,60 @@ def test_text_outside_paragraphs_is_kept():
     assert read(page).blocks == [LONG, "A paragraph.", f"{LONG} Again.", f"{LONG} Third."]
 
 
+def test_a_form_around_the_whole_page_is_not_a_search_box():
+    search = "<form action=/search><p>Search this site</p></form>"
+    page = f"<h1>Tariffs</h1><p>{LONG}</p>"
+    assert read(f"<body><form id=aspnetForm>{page}</form></body>").blocks == ["Tariffs", LONG]
+    assert read(f"<body>{search}{page}</body>").blocks == ["Tariffs", LONG]
+
+
 def test_labels_and_menus_outside_paragraphs_stay_out():
     menu = "".join(f"<a href='/{n}'>A long menu entry number {n}</a> " for n in range(9))
     assert read(f"<div>Share</div><div>{menu}</div><p>A paragraph.</p>").blocks == ["A paragraph."]
 
 
+def test_warnings_in_asides_are_kept_but_menus_are_not():
+    menu = "<aside><p>On this page</p><ul><li><a href=/a>First part of it</a></li></ul></aside>"
+    page = read(
+        f"<aside><p>Subscribe to our newsletter about everything.</p></aside><main><p>{LONG}</p>"
+        "<aside class=caution><p>Never do this in production.</p></aside>"
+        "<aside><b>Important:</b> one database is free.<aside>Not two.</aside></aside>"
+        f"{menu}<aside class=sidebar><p>Popular today</p></aside></main>"
+    )
+    assert page.blocks == [
+        LONG,
+        "Never do this in production.",
+        "Important: one database is free.",
+        "Not two.",
+    ]
+    # A page that does not mark its article, such as an RFC.
+    page = read(
+        f"<body><div><p>{LONG}</p>\n<aside><p>Not in use.</p></aside></div>"
+        "<div>x</div><aside><p>About the author.</p></aside></body>"
+    )
+    assert page.blocks == [LONG, "Not in use."]
+
+
 def test_page_without_paragraphs_keeps_short_text():
     assert read("<div>Hello</div><div>World</div>").blocks == ["Hello", "World"]
+
+
+@pytest.mark.parametrize("hidden", ["hidden", "hidden=until-found"])
+def test_folded_sections_and_tabs_are_read(hidden):
+    page = read(
+        "<main><h2><button aria-expanded=false aria-controls=a1>Can I get a refund?</button></h2>"
+        f"<div id=a1 {hidden}><p>Yes, within 14 days.</p></div>"
+        "<h2>Install <button>Copy link</button></h2>"
+        "<div role=tabpanel><p>npm install</p></div><div role=tabpanel hidden><p>yarn add</p></div>"
+        "<div hidden><p>Loading</p></div></main>"
+    )
+    assert page.blocks == [
+        "Can I get a refund?",
+        "Yes, within 14 days.",
+        "Install",
+        "npm install",
+        "yarn add",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -56,6 +106,13 @@ def test_page_without_paragraphs_keeps_short_text():
 )
 def test_page_of_bare_text(page):
     assert read(page).blocks == ["Hello World"]
+
+
+def test_one_small_article_does_not_replace_the_page():
+    card = f"<article><h3>Related</h3><p>{LONG} {LONG}</p></article>"
+    assert read(f"<main><p>{LONG * 4}</p>{card}</main>").blocks[0] == LONG * 4
+    page = f"<main><p>Share this page</p><article><p>{LONG * 4}</p></article></main>"
+    assert read(page).blocks == [LONG * 4]
 
 
 def test_old_page_laid_out_with_a_table():
@@ -76,6 +133,13 @@ def test_old_page_laid_out_with_a_table():
 )
 def test_code_keeps_its_lines(code):
     assert read(f"<p>Run:<pre>{code}</pre>").blocks == ["Run:", "~~~\nif a:\n    b()\n~~~"]
+
+
+def test_half_an_emoji_does_not_stop_the_output():
+    """JSON can hold one where a site cut a text. No file or terminal takes it."""
+    doc = read("<h1>Title \ud83d</h1><p>Broken \ud83d text</p><pre>x = '\ude00'</pre>")
+    assert doc.blocks == ["Title", "Broken text", "~~~\nx = ''\n~~~"]
+    assert doc.title.encode("utf-8")
 
 
 def test_captions_of_pictures_are_told_from_text():

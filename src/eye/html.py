@@ -5,7 +5,8 @@ import re
 from bs4 import BeautifulSoup, Tag
 from bs4.element import PreformattedString
 
-CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+# Also halves of a character, which JSON can contain where a site cut an emoji. No file takes them.
+CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
 HEADINGS = frozenset(("h1", "h2", "h3", "h4", "h5", "h6"))
 # Text directly in these elements is a passage of its own.
 PASSAGE = HEADINGS | {"p", "li", "dt", "dd", "blockquote", "figcaption", "caption", "summary"}
@@ -41,6 +42,7 @@ CAPTIONS = frozenset(
     ("thumbcaption", "infobox-caption", "media-caption", "gallerytext", "wp-caption-text")
 )
 DEPTH = 60  # How far up to look for an open element.
+ROW = 600  # Characters. A longer row with several paragraphs in a cell is split into them.
 NESTED = 400  # Browsers stop at about 500 levels. Text further down is kept.
 
 
@@ -88,9 +90,12 @@ def strings(tag):
 def whole(tag):
     """The text of a simple passage or table row, or None if it has parts of its own."""
     breaks = 0
+    paragraphs = False
     for node in tag.descendants:
         if isinstance(node, Tag):
-            if node.name in PARTS:
+            if node.name == "p" and tag.name == "tr":
+                paragraphs = True
+            elif node.name in PARTS:
                 return None
             breaks += node.name == "br"
         elif breaks < 2 and not node.isspace():
@@ -99,7 +104,14 @@ def whole(tag):
             return None
     if tag.name != "tr":
         return clean("".join(strings(tag)))
-    texts = [clean("".join(strings(cell))) for cell in tag.find_all(CELL)]
+    cells = tag.find_all(CELL)
+    texts = [clean("".join(strings(cell))) for cell in cells]
+    if paragraphs:
+        # Sphinx puts every cell into a paragraph. A page laid out with a table has one filled
+        # cell or long ones with many paragraphs.
+        many = any(len(cell.find_all("p", limit=2)) > 1 for cell in cells)
+        if sum(map(bool, texts)) < 2 or (many and sum(map(len, texts)) > ROW):
+            return None
     return " | ".join(texts) if any(texts) else ""
 
 

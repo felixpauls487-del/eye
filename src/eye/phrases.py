@@ -19,6 +19,18 @@ RULES = tuple(
             "eye открывает только публичные сайты, а не адреса внутри частной сети",
         ),
         (r"No public address found", "", "Публичный адрес не найден"),
+        (
+            r"Almost no text this time\. The site may check for robots\. "
+            r"The snapshot is unchanged, try again later",
+            "",
+            "В этот раз текста почти нет. Возможно, сайт проверяет, не робот ли вы. "
+            "Снимок не изменён, попробуйте позже",
+        ),
+        (
+            r"If the page is this short now, delete (.+)",
+            "",
+            r"Если страница теперь такая короткая, удалите \1",
+        ),
         (r"DuckDuckGo unavailable", "", "DuckDuckGo недоступен"),
         (r"(\S+) returned HTTP (\d+)", "", r"\1 ответил ошибкой HTTP \2"),
         (
@@ -76,7 +88,12 @@ RULES = tuple(
             "",
             r"Выберите от 1 до \1 страниц подряд, начиная с первой или позже",
         ),
-        (r"This PDF is encrypted", "", "PDF зашифрован"),
+        (r"This PDF needs a password", "", "Этот PDF открывается только по паролю"),
+        (
+            r"eye cannot read this kind of protected PDF\. Print it to a new PDF",
+            "",
+            "eye не читает PDF с такой защитой. Напечатайте его в новый PDF",
+        ),
         (
             r"Too much PDF text\. Choose fewer pages with --pages",
             "Too much PDF text. Choose fewer pages in Reading options",

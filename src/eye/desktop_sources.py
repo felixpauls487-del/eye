@@ -248,6 +248,7 @@ class Sources:
         self.example = True
         self.trouble = []
         self.items = [intake.Item(intake.Source(doc.url), doc)]
+        self.selected = 0  # The budget below already redraws the page.
         self.set_focus("")
         self.set_budget(128)
         self.reveal(0)

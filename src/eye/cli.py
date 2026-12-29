@@ -407,7 +407,7 @@ def run(args, ui, p):
             agent=args.agent,
             model=args.model,
             chat=args.chat,
-        ).run()
+        ).start()
         return
     view = None
     if not empty:

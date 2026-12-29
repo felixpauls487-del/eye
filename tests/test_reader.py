@@ -4,6 +4,7 @@ import time
 
 import pytest
 from pypdf import PdfWriter
+from pypdf.errors import DependencyError
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from eye import engine, search
@@ -44,10 +45,30 @@ def test_pdf_selection_and_attribution():
     assert page_range("2") == (2, 2)
 
 
+@pytest.mark.parametrize("shift", range(0, 90, 10))
+def test_a_pdf_is_cut_between_sentences(shift):
+    """A half of this one says the opposite of the whole."""
+    whole = "The supplier shall under no circumstances be liable for lost profits of the customer."
+    other = "This part describes the service in detail. "
+    doc = read_input(make_pdf(other * 9 + "x" * shift + ". " + whole + " " + other * 9))
+    assert any(whole in block for block in doc.blocks)
+    assert all(block.startswith("[p.1] ") and len(block) < 500 for block in doc.blocks)
+
+
 @pytest.mark.parametrize("pages", ["-", "1-", "abc", "5-2", "0", "1-61", "1-2-3"])
 def test_invalid_pages(pages):
     with pytest.raises(EyeError):
         page_range(pages)
+
+
+@pytest.mark.parametrize("problem", [AssertionError("mypy"), NotImplementedError(), KeyError()])
+def test_a_damaged_pdf_is_an_error_and_not_a_crash(problem, monkeypatch):
+    def broken(*args):
+        raise problem
+
+    monkeypatch.setattr("pypdf.PageObject.extract_text", broken)
+    with pytest.raises(EyeError, match="Could not parse PDF"):
+        read_input(make_pdf("Text"))
 
 
 def test_pdf_errors():
@@ -59,15 +80,72 @@ def test_pdf_errors():
         read_input(io.BytesIO(b"text"), pages=(1, 1))
 
 
-@pytest.mark.parametrize("prefix,suffix", [("[p.17] ", ""), ("~~~\n", "\n~~~")])
+def test_a_pdf_that_only_forbids_printing_is_read(monkeypatch):
+    def protect(password):
+        writer = PdfWriter(clone_from=make_pdf("Pay within 30 days"))
+        writer.encrypt(password, "owner", algorithm="RC4-128")
+        data = io.BytesIO()
+        writer.write(data)
+        return io.BytesIO(data.getvalue())
+
+    assert read_input(protect("")).blocks == ["[p.1] Pay within 30 days"]
+    with pytest.raises(EyeError, match="needs a password"):
+        read_input(protect("secret"))
+
+    def missing(*args):
+        raise DependencyError("cryptography>=3.1 is required for AES algorithm")
+
+    monkeypatch.setattr("pypdf.PdfReader.decrypt", missing)
+    with pytest.raises(EyeError, match="this kind of protected PDF"):
+        read_input(protect(""))
+
+
+@pytest.mark.parametrize(
+    "prefix,suffix", [("[p.17] ", ""), ("[a/12 2024] ", ""), ("~~~\n", "\n~~~")]
+)
 def test_window_keeps_markers(prefix, suffix):
     doc = Document(
         "T", "stdin", "text", [prefix + "before " * 30 + "key " + "after " * 30 + suffix]
     )
-    report = render([doc], "key", 35)
-    assert report.stats["after"] <= 35
+    report = render([doc], "key", 38)
+    assert report.stats["after"] <= 38
     assert prefix in report.text and "key" in report.text
     assert report.text.endswith(suffix + "\n")
+
+
+def test_a_sentence_over_several_lines_stays_whole():
+    text = (
+        "Terms\n\n"
+        "THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND. IN NO EVENT\n"
+        "SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR\n"
+        "OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT OR OTHERWISE.\n\n"
+        "THE AUTHORS SHALL NOT IN ANY WAY AND FOR ANY REASON THAT ONE COULD THINK\n"
+        "OF. BE LIABLE.\n\n"
+        "1. This document does not define how the origin server identifies the\n"
+        "   user, nor how it counts requests.\n"
+        "2. A second item.\n" + "Something else entirely.\n" * 40
+    )
+    doc = read_input(io.BytesIO(text.encode()))
+    assert doc.blocks[1].startswith("THE SOFTWARE") and doc.blocks[1].endswith("OTHERWISE.")
+    assert doc.blocks[2].endswith("THINK\nOF. BE LIABLE.")
+    assert doc.blocks[3].endswith("the\n   user, nor how it counts requests.")
+    assert doc.blocks[4] == "2. A second item."
+    assert "IN NO EVENT" in render([doc], "liable claim", 60).text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "9ce7ab5 Find the line of code that sets a name\n9339956 Release the new version today\n"
+        "91bbeb0 Show saved tokens and offer the search of the whole web\n",
+        "2024-01-01 12:00:00 INFO worker started and waits for the next job to run\n" * 3,
+        "id,name,city\n1,anna maria lopez garcia de la torre,madrid\n2,bo,oslo\n",
+        "the first of these names\nthe second name\nthe third and the longest of all the names here\n",
+        "server: main\nport: 8080\ntimeout: 30\n",
+    ],
+)
+def test_logs_tables_and_lists_keep_their_lines(text):
+    assert read_input(io.BytesIO(text.encode())).blocks == text.splitlines()
 
 
 def test_local_file(tmp_path):
@@ -197,6 +275,42 @@ def test_feed_lengths(length, field):
     assert doc.links == [("Update", "https://example.org/item")]
     assert doc.blocks == [f"Update  https://example.org/item\n{body}"]
     assert render([doc], budget=72).stats["after"] <= 72
+
+
+def test_feed_entries_keep_their_whole_text():
+    atom = (
+        '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Version 5</title>'
+        '<link href="/5"/><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">'
+        "<p>The option was removed.</p><p>Use another.</p></div></content></entry></feed>"
+    )
+    rss = (
+        '<rss xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><item>'
+        "<title>Limits</title><link>/a</link><description>New limits [...]</description>"
+        "<content:encoded>&lt;p&gt;The new limit is 50 per minute.&lt;/p&gt;</content:encoded>"
+        "</item></channel></rss>"
+    )
+    for xml, text in ((atom, "removed. Use another."), (rss, "The new limit is 50 per minute.")):
+        doc = parse(Response("https://example.org/feed", xml, "application/xml"))
+        assert doc.blocks[0].endswith(text) and "<" not in doc.blocks[0]
+
+
+def test_feed_entries_without_a_link_are_kept():
+    items = (
+        "<item><title>First</title><link>/1</link></item>"
+        "<item><title>Storm</title><guid>https://example.org/2</guid></item>"
+        '<item><title>Notice</title><guid isPermaLink="false">77</guid>'
+        "<description>No water on Monday</description></item>"
+        "<item><title>Bad</title><link>javascript:alert(1)</link><guid>78</guid></item>"
+    )
+    xml = f"<rss><channel>{items}</channel></rss>"
+    doc = parse(Response("https://example.org/feed", xml, "application/xml"))
+    assert doc.blocks == [
+        "First  https://example.org/1",
+        "Storm  https://example.org/2",
+        "Notice\nNo water on Monday",
+        "Bad",
+    ]
+    assert [link for _, link in doc.links] == ["https://example.org/1", "https://example.org/2"]
 
 
 def test_links():

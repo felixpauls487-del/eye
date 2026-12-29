@@ -9,7 +9,7 @@ from threading import Lock
 
 from . import __version__, cache, engine, savings
 from .change_pages import Pending, resume
-from .changes import build_delta, snapshot
+from .changes import build_delta, check, snapshot
 from .net import EyeError, check_url
 from .pdf import page_range
 from .read import RENDER, clean
@@ -79,19 +79,26 @@ def validate(name, args):
         or args.keys() - fields.keys()
         or not all(k in args for k in schema["required"])
     ):
-        raise EyeError("Invalid tool arguments")
+        raise EyeError(
+            f"Invalid tool arguments. {name} needs {schema['required'][0]} and takes "
+            + ", ".join(fields)
+        )
     for key, value in args.items():
         field = fields[key]
         if field["type"] == "integer":
             valid = type(value) is int and field["minimum"] <= value <= field["maximum"]
+            hint = f"a whole number from {field['minimum']} to {field['maximum']}"
         else:
             valid = isinstance(value, str) and value.strip() and len(value) <= MAX_TEXT
+            hint = f"a text of up to {MAX_TEXT} characters"
             if valid and any("\ud800" <= c <= "\udfff" for c in value):
                 valid = False
-            if valid and "enum" in field:
-                valid = value in field["enum"]
+            if "enum" in field:
+                valid = valid and value in field["enum"]
+                hint = "one of " + ", ".join(field["enum"])
         if not valid:
-            raise EyeError(f"Invalid {key}")
+            # The model that made the call can only correct what it is told.
+            raise EyeError(f"Invalid {key}. Use {hint}")
 
 
 def change_result(view, key, budget, history, continuation=None):
@@ -99,6 +106,7 @@ def change_result(view, key, budget, history, continuation=None):
     previous = history.get(key)
     if isinstance(previous, Pending):
         previous = previous.baseline
+    check(doc, previous)
     current = snapshot(doc)
     if previous is None:
         text = view.report(budget).text
@@ -249,7 +257,7 @@ class StdioSession:
         )
         try:
             response = respond(request, history, structured=self.structured)
-        except Exception:
+        except BaseException:  # A crash inside a library must not leave the call without an answer
             response = failure(mid, -32603, "Internal error")
         with self.lock:
             if self.calls.pop(mid):

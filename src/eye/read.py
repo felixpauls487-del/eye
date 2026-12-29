@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from textwrap import wrap
 from urllib.parse import unquote, urljoin, urlsplit
@@ -27,7 +28,9 @@ class Document:
     notice: str = ""
 
 
+ROOM = 480  # Characters. Longer passages are split later and would lose their page or answer.
 RENDER = " Try --render"
+ARTICLE = frozenset(("main", "article"))
 THIN = "Almost no text found. The page may need JavaScript." + RENDER
 # Texts that sites show instead of the page. Only checked when there is little else.
 FAILED = re.compile(
@@ -39,18 +42,68 @@ FAILED = re.compile(
 )
 
 
+ITEM = re.compile(
+    r"\s*(?:[-*+•]|\(?(?:\d{1,3}|[ivxIVX]{1,4}|[a-zA-Z])[.)])\s"
+)  # The start of a list item
+
+
+def expand(soup):
+    """Open the sections and tabs that a reader opens with a click. Their text is in the page."""
+    folded = set()
+    for heading in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "dt"]):
+        for button in heading.find_all("button", attrs={"aria-expanded": True}):
+            folded.add(button.get("aria-controls"))
+            button.name = "span"  # The question itself is on the button.
+    for part in soup.find_all(hidden=True):
+        found = part["hidden"] == "until-found" or part.get("role") == "tabpanel"
+        if found or part.get("id", "") in folded:
+            del part["hidden"]
+
+
 def asks_for_scripts(html):
     """Look inside <noscript>. Splitting stays fast on a page with many unclosed tags."""
     parts = html.casefold().split("<noscript")[1:]
     return any("javascript" in part.split("</noscript", 1)[0] for part in parts)
 
 
+LITTLE = 600  # Characters. A page with more is never taken for a menu or an error.
+
+
 def thin(html, doc):
     """Tell a menu, an app shell or an error text from a page that is simply short."""
     size = sum(map(len, doc.blocks))
-    if doc.source != "page" or size >= 600:
+    if doc.source != "page" or size >= LITTLE:
         return False
     return size < len(html) * 0.01 or any(map(FAILED.search, doc.blocks)) or asks_for_scripts(html)
+
+
+def pieces(block):
+    """Split a long paragraph between sentences."""
+    part = ""
+    for sentence in re.split(r"(?<=[.!?])\s+", block) if len(block) > ROOM else [block]:
+        for text in (
+            wrap(sentence, ROOM, break_on_hyphens=False) if len(sentence) > ROOM else [sentence]
+        ):
+            if part and len(part) + len(text) >= ROOM:
+                yield part
+                part = ""
+            part += " " * bool(part) + text
+    if part:
+        yield part
+
+
+def whole_page(soup):
+    """The form around a whole page, as ASP.NET writes it. Other forms are for searching or signing in."""
+    size = None
+    for form in soup.find_all("form", limit=100):
+        if form.find_parent("form"):
+            continue
+        if form.find(["main", "article"]):
+            return form
+        size = len((soup.body or soup).get_text(strip=True)) if size is None else size
+        if len(form.get_text(strip=True)) > size / 2:
+            return form
+    return None
 
 
 def article_links(main, base):
@@ -73,6 +126,41 @@ def article_links(main, base):
                 break
 
 
+def entry_text(item):
+    """The longest text of a feed entry. The others are often a teaser of it."""
+    found = [""]
+    for tag in ("summary", "description", "content", "encoded"):
+        if (node := item.find(tag)) is None:
+            continue
+        # XHTML stands in the feed as elements, HTML as text.
+        text = ElementTree.tostring(node, encoding="unicode") if len(node) else node.text or ""
+        if "<" in text:
+            text = BeautifulSoup(text, "html.parser").get_text(" ", strip=True)
+        found.append(clean(text))
+    return max(found, key=len)
+
+
+def entry_link(item, url):
+    """The address of a feed entry, or an empty string. RSS can name it in guid only."""
+    guid = item.find("guid")
+    links = [
+        link.get("href") or link.text
+        for link in item.findall("link")
+        if link.get("rel", "alternate") == "alternate"
+    ][:1]
+    # Many feeds have a plain number here without saying that it is no address.
+    if guid is not None and re.match(r"\s*https?://", guid.text or ""):
+        links.append(guid.text)
+    for link in filter(None, links):
+        try:
+            link = urljoin(url, link.strip())
+            check_url(link)
+            return link
+        except (ValueError, EyeError):
+            continue
+    return ""
+
+
 def feed(xml, url):
     try:
         root = ElementTree.fromstring(xml)
@@ -83,43 +171,47 @@ def feed(xml, url):
     for item in root.iter():
         if item.tag not in ("entry", "item"):
             continue
-        title = item.findtext("title") or ""
-        href = next(
-            (
-                link.get("href") or link.text
-                for link in item.findall("link")
-                if link.get("rel", "alternate") == "alternate"
-            ),
-            None,
+        title, link, text = (
+            clean(item.findtext("title") or ""),
+            entry_link(item, url),
+            entry_text(item),
         )
-        if not href:
+        if title or link or text:
+            yield Document(title or link, link, "feed", [text])
+
+
+def remarks(soup):
+    """Asides that belong to the text, such as warnings and notes. Menus next to it have links."""
+    for aside in soup.find_all("aside", limit=300):
+        if aside.name != "aside" or aside.find_parent("aside"):
             continue
-        try:
-            link = urljoin(url, href.strip())
-            check_url(link)
-        except (ValueError, EyeError):
+        inside = aside.find_parent(lambda tag: tag.name in ARTICLE or tag.get("role") == "main")
+        # Some pages do not mark the article. There a note stands next to a paragraph.
+        near = [*islice(aside.previous_siblings, 3), *islice(aside.next_siblings, 3)]
+        if not inside and all(node.name != "p" for node in near):
             continue
-        text = (
-            item.findtext("summary")
-            or item.findtext("description")
-            or item.findtext("content")
-            or ""
-        )
-        if "<" in text:
-            text = BeautifulSoup(text, "html.parser").get_text(" ", strip=True)
-        yield Document(clean(title) or link, link, "feed", [clean(text)])
+        size = len(clean(aside.get_text(" ")))
+        linked = sum(len(clean(link.get_text(" "))) for link in aside.find_all("a"))
+        if linked < size / 2:
+            yield aside
 
 
 def html_page(response):
     soup = html.Page(response.text, "html.parser")
+    if form := whole_page(soup):
+        form.name = "div"
     title = soup.title or soup.find("h1")
     name = clean(title.get_text(" ", strip=True)) if title else urlsplit(response.url).hostname
+    expand(soup)
     for nav in soup.select("nav"):
         # A hidden heading that only names the menu, such as "Repository navigation".
         heading = nav.find_previous_sibling()
         if heading and re.fullmatch("h[1-6]", heading.name):
             if clean(heading.get_text()).casefold().endswith(("navigation", "navigation menu")):
                 heading.decompose()
+    for aside in remarks(soup):
+        for tag in [aside, *aside.find_all("aside")]:
+            tag.name = "blockquote"  # Even a short warning in it is a passage.
     for tag in soup.select(
         "script,style,noscript,svg,iframe,nav,aside,footer,form,button,"
         "template,[hidden],[aria-hidden=true],.sidebar,.headerlink,[role=navigation],"
@@ -133,20 +225,53 @@ def html_page(response):
         or soup
     )
     articles = main.select("article")
-    if len(articles) == 1 and len(articles[0].get_text(strip=True)) > 80:
-        main = articles[0]
+    if len(articles) == 1:
+        size = len(articles[0].get_text(strip=True))
+        # A single card, such as a related post, must not replace the page around it.
+        if size > 80 and size > len(main.get_text(strip=True)) / 2:
+            main = articles[0]
     blocks = html.blocks(main)
     return Document(
         name or response.url, response.url, "page", blocks, list(article_links(main, response.url))
     )
 
 
+def flows(first, second):
+    """Whether the next line goes on in the middle of a sentence. Licenses are in capitals."""
+    second = second.lstrip()
+    return second[:1].islower() or (first.isupper() and second.isupper())
+
+
+def wrapped(lines):
+    """Tell a sentence broken at the edge of the page from a log, a table or a list of names."""
+    if len(lines) < 2 or sum(len(line.split()) for line in lines) < 5 * len(lines):
+        return False
+    edge = max(map(len, lines))
+    pairs = list(zip(lines, lines[1:], strict=False))
+    # The first word of the next line did not fit.
+    full = sum(len(a) + 1 + len(b.split()[0]) > edge for a, b in pairs)
+    return (
+        50 <= edge <= 200
+        and full >= len(pairs) * 2 / 3
+        and sum(flows(a, b) for a, b in pairs) >= len(pairs) / 3
+    )
+
+
+def paragraphs(lines):
+    """Lines of a text as passages. A part of a sentence can say the opposite of the whole."""
+    part = []
+    for line in [*lines, ""]:
+        if part and (not line.strip() or ITEM.match(line)):
+            yield from ["\n".join(part)] if wrapped(part) else part
+            part = []
+        if line.strip():
+            part.append(line)
+
+
 def plain_text(response):
+    lines = [CONTROLS.sub("", line).rstrip() for line in response.text.splitlines()]
     return Document(
-        urlsplit(response.url).hostname or "stdin",
-        response.url,
-        "text",
-        [CONTROLS.sub("", x).rstrip() for x in response.text.splitlines() if x.strip()],
+        urlsplit(response.url).hostname or "stdin", response.url, "text", list(paragraphs(lines))
     )
 
 
@@ -179,11 +304,7 @@ def parse(response: Response, pages=None):
     text = response.text
     if isinstance(text, bytes):
         title, paragraphs = extract_pdf(text, pages)
-        blocks = [
-            f"[p.{n}] {part}"
-            for n, p in paragraphs
-            for part in wrap(clean(p), width=480, break_on_hyphens=False)
-        ]
+        blocks = [f"[p.{n}] {part}" for n, p in paragraphs for part in pieces(clean(p))]
         if not blocks:
             raise EyeError("No PDF text found")
         name = clean(str(title)) if title else clean(response.url.split("?")[0].split("/")[-1])
@@ -194,13 +315,13 @@ def parse(response: Response, pages=None):
         r"\s*(<\?xml[^>]*>\s*)?<(rss|feed|rdf:RDF)\b", text, re.I
     ):
         items = list(feed(text, response.url))
-        blocks = [f"{d.title}  {d.url}\n{d.blocks[0]}".strip() for d in items]
+        blocks = [f"{f'{d.title}  {d.url}'.strip()}\n{d.blocks[0]}".strip() for d in items]
         doc = Document(
             f"Feed · {urlsplit(response.url).hostname or 'local'}",
             response.url,
             "feed",
             blocks,
-            [(d.title, d.url) for d in items],
+            [(d.title, d.url) for d in items if d.url],
         )
         if not items:
             doc = plain_text(Response(response.url, "\n".join(xml_lines(text)), response.mime))

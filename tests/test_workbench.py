@@ -1,4 +1,7 @@
 import asyncio
+import os
+import subprocess
+import sys
 import threading
 
 import pytest
@@ -121,6 +124,41 @@ def test_selection_reader_and_resize(monkeypatch):
     asyncio.run(exercise())
 
 
+def test_each_mode_shows_its_own_parts(monkeypatch):
+    hits = [Document("One", "https://example.org/", "web", ["Text"])]
+    monkeypatch.setattr(engine, "search", lambda query, source, limit: (hits, []))
+
+    async def exercise():
+        app = EyeApp(lang="en")
+        async with app.run_test(size=(80, 30)) as p:
+
+            async def shown():
+                await app.workers.wait_for_complete()
+                await p.pause()
+                parts = ("logo", "query", "secret", "choices", "reader", "meter", "slider")
+                return app.mode, [name for name in parts if app.query_one("#" + name).display]
+
+            assert await shown() == ("home", ["logo", "query", "choices"])
+            await submit(p, "/demo")
+            assert await shown() == ("read", ["query", "reader", "meter", "slider"])
+            await submit(p, "sqlite")
+            assert await shown() == ("results", ["query", "choices", "meter"])
+            app.line.value = "/"
+            assert await shown() == ("menu", ["query", "choices"])
+            app.line.value = "/file "
+            assert await shown() == ("results", ["query", "choices", "meter"])
+            await p.press("f5")
+            assert await shown() == ("key", ["secret", "reader"])
+            await p.press("escape")
+            await submit(p, "/ask Why?")
+            assert await shown() == ("confirm", ["query", "reader"])
+            await p.press("escape")
+            await submit(p, "/chat")
+            assert await shown() == ("chat", ["query", "reader", "meter"])
+
+    asyncio.run(exercise())
+
+
 def test_local_handoff_without_keys(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY")
 
@@ -236,6 +274,32 @@ def test_chat_transcript_and_draft_recovery(monkeypatch, tmp_path):
             assert app.mode == "read" and app.current is before
 
     asyncio.run(exercise())
+
+
+def test_leaving_does_not_wait_for_a_page(tmp_path):
+    script = """
+import time
+from concurrent.futures import ThreadPoolExecutor
+from eye.tui import EyeApp
+
+def slow():
+    with ThreadPoolExecutor() as pool:  # As reading several pages does
+        return pool.submit(time.sleep, 30).result()
+
+async def leave(pilot):
+    await pilot.pause(0.3)
+    await pilot.press("ctrl+q")
+
+app = EyeApp(lang="en", initial=slow)
+run = app.run
+app.run = lambda: run(headless=True, auto_pilot=leave)
+getattr(app, "start", app.run)()
+"""
+    env = {**os.environ, "EYE_STATE_DIR": str(tmp_path)}
+    done = subprocess.run(
+        [sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=15
+    )
+    assert done.returncode == 0 and not done.stderr
 
 
 def test_stop_waiting_discards_late_reply(monkeypatch):

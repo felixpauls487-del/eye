@@ -150,6 +150,33 @@ def test_claude_code_problems_are_explained(fake, monkeypatch):
         clients.setup("claude-code")
 
 
+@pytest.mark.parametrize("problem", ["refuses", "hangs"])
+def test_claude_code_keeps_the_earlier_entry_when_adding_fails(fake, monkeypatch, problem):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(fake))
+    monkeypatch.setattr(clients.shutil, "which", lambda name: f"/bin/{name}")
+    settings = fake / ".claude.json"
+    before = {"mcpServers": {"eye": {"command": "old eye"}, "other": {"command": "x"}}}
+    write(settings, json.dumps(before))
+
+    def claude(argv):
+        data = read(settings)
+        if "remove" in argv:
+            data["mcpServers"].pop("eye")
+        elif "add-json" in argv:
+            data["mcpServers"]["eye"] = json.loads(argv[-1])
+        elif problem == "hangs":
+            raise subprocess.TimeoutExpired(argv, 60)
+        else:
+            return answer(1, err="scope is invalid")
+        write(settings, json.dumps(data))
+        return answer()
+
+    monkeypatch.setattr(clients, "execute", claude)
+    with pytest.raises(EyeError, match="scope is invalid|Could not connect eye"):
+        clients.setup("claude-code")
+    assert read(settings) == before
+
+
 @pytest.fixture
 def programs(monkeypatch, tmp_path):
     """Put `eye` programs of chosen versions on PATH and next to this Python."""

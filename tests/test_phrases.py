@@ -9,8 +9,9 @@ from importlib.resources import files
 import pytest
 from urllib3 import exceptions as errors
 
+from eye import net
 from eye.llms import EXAMPLE
-from eye.net import refused, unreachable
+from eye.net import EyeError, refused, unreachable
 from eye.packages import EXAMPLES
 from eye.phrases import explain, explain_terminal
 from eye.read import THIN
@@ -120,6 +121,34 @@ def test_answers_without_a_page(status, en, ru):
     # Other modules look for this part.
     assert message.startswith(f"x.org returned HTTP {status}")
     assert explain(message, False).endswith(en) and explain(message, True).endswith(ru)
+
+
+@pytest.mark.parametrize(
+    ("left", "ru"), [("0", "Слишком много запросов"), ("9", "не показывает эту страницу")]
+)
+def test_a_used_up_limit_is_not_a_closed_page(monkeypatch, left, ru):
+    class Pool:
+        """Answers like urllib3, without a network."""
+
+        status, headers = 403, {"X-RateLimit-Remaining": left}
+
+        def __init__(self, *args, **options):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def urlopen(self, *args, **options):
+            return self
+
+    monkeypatch.setattr(net, "public_ip", lambda host, port: "192.0.2.1")
+    monkeypatch.setattr(net.urllib3, "HTTPSConnectionPool", Pool)
+    with pytest.raises(EyeError) as error:
+        net.fetch("https://api.github.com/search/repositories?q=x")
+    assert "returned HTTP 403" in str(error.value) and ru in explain(str(error.value), True)
 
 
 def test_the_kind_of_a_file():

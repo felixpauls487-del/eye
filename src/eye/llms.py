@@ -107,7 +107,7 @@ def load(url, above=True):
             if "returned HTTP 4" not in str(exc):
                 raise
             # Some servers answer 403 for a missing file, but it can also be a refusal.
-            problem = problem if str(exc).endswith(("404", "410")) else exc
+            problem = problem if re.search(r"HTTP (?:404|410)\b", str(exc)) else exc
         else:
             # Some sites answer every address with the page of their app.
             if not APP.match(response.text):

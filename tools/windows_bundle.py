@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from importlib import metadata
@@ -92,10 +93,16 @@ def verify(exe, full):
         print(f"Verified {exe} v{version}")
 
 
+def pack(layout, options):
+    """One file unpacks itself before every start. A folder starts at once, but comes as a ZIP."""
+    subprocess.run(
+        [sys.executable, "-m", "PyInstaller", layout, *options, "examples/launch.py"], check=True
+    )
+
+
 def build(name):
     full = name == "eye-full"
     options = [
-        "--onefile",
         "--name",
         name,
         "--version-file",
@@ -112,12 +119,16 @@ def build(name):
     if full:
         for package in ("tesserocr", "pypdfium2_raw", "playwright"):
             options.extend(["--collect-all", package])
-    subprocess.run(
-        [sys.executable, "-m", "PyInstaller", *options, "examples/launch.py"], check=True
-    )
+    pack("--onefile", options)
     verify(Path("dist", name + ".exe").resolve(), full)
     if full:
-        notices()
+        return notices()
+    pack("--onedir", options)
+    folder = Path("dist", name).resolve()
+    verify(folder / f"{name}.exe", full)
+    notices()
+    shutil.copyfile("dist/NOTICES.txt", folder / "NOTICES.txt")
+    shutil.make_archive(f"dist/{name}-windows-x64", "zip", "dist", name)
 
 
 if __name__ == "__main__":

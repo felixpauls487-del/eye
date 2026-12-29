@@ -1,8 +1,12 @@
 """Keyboard-first terminal workbench. Loaded only for interactive terminals."""
 
 import asyncio
+import os
+import sys
+from concurrent.futures import Future
 from copy import copy
 from dataclasses import replace
+from threading import Thread
 
 from rich.text import Text
 from textual import events, on
@@ -36,6 +40,21 @@ from .presentation import (
 )
 from .read import clean
 from .shell import OPENABLE, Session
+
+
+def detached(work):
+    """Run in a thread that nobody waits for at exit, unlike the ones of asyncio.to_thread."""
+    future = Future()
+    future.set_running_or_notify_cancel()
+
+    def run():
+        try:
+            future.set_result(work())
+        except BaseException as exc:
+            future.set_exception(exc)
+
+    Thread(target=run, daemon=True).start()
+    return future
 
 
 class Query(Input):
@@ -181,6 +200,7 @@ class EyeApp(App):
         self.sending = None
         self.busy = False
         self.ticket = 0
+        self.loads = []
         self.budget_generation = 0
         self.budget_target = None
         self.budget_worker = False
@@ -298,221 +318,228 @@ class EyeApp(App):
         return choices(line, self.lang, home)
 
     def paint(self):
+        """Lay out the screen and fill the part that the current mode shows."""
         width, height = self.size
         small = height < 23 or width < 64
         self.screen.set_class(small, "small")
         self.screen.set_class(height < 15, "tiny")
         self.banner()
-        value = self.line.value
-        current = self.current
-        home = (
-            not current
-            and not self.pending
-            and not value.startswith("/")
-            and not self.desk.chat
-            and not self.editing_key
-        )
+        value, current = self.line.value, self.current
+        plain = not value.startswith("/") and not self.desk.chat
+        home = not current and not self.pending and not self.editing_key and plain
         self.menu = [] if self.pending or self.editing_key else self.command_choices(value, home)
+        old, self.mode = self.mode, self.find_mode(value, home)
+        index = self.options.highlighted if old == self.mode else 0
+        width = self.lay_out(small)
+        self.label_line(value)
+        if self.mode == "home":
+            self.put("logo", logo(small, self.ru))
+        shown = {
+            "home": lambda: self.show_menu(value, width, small),
+            "menu": lambda: self.show_menu(value, width, small),
+            "results": lambda: self.show_results(index),
+            "key": self.show_key,
+            "chat": lambda: self.show_chat(old, width),
+            "read": self.show_article,
+            "confirm": lambda: self.show_request(old),
+            "empty": lambda: self.show_guide(value),
+        }
+        caption = shown[self.mode]()
+        caption.truncate(max(12, self.size.width - 7), overflow="ellipsis")
+        self.put("caption", caption)
+        if self.mode in ("read", "results"):
+            self.put("meter", meter(current.report, self.size.width - 6, self.ru))
+        self.hints()
+
+    def find_mode(self, value, home):
         if self.editing_key:
-            mode = "key"
-        elif self.pending:
-            mode = "confirm"
-        elif home:
-            mode = "home"
-        elif self.menu or (value.startswith("/") and " " not in value):
-            mode = "menu"
-        elif self.desk.chat:
-            mode = "chat"
-        elif current:
-            mode = "results" if all(d.source in OPENABLE for d in current.report.docs) else "read"
-        else:
-            mode = "empty"
-        old = self.mode
-        index = self.options.highlighted if old == mode else 0
-        self.mode = mode
-        has_messages = bool(self.desk.dialogue or self.sending)
-        self.reader.set_class(mode == "chat" and not has_messages, "empty-chat")
-        self.reader.anchor(mode == "chat" and has_messages)
+            return "key"
+        if self.pending:
+            return "confirm"
+        if home:
+            return "home"
+        if self.menu or (value.startswith("/") and " " not in value):
+            return "menu"
+        if self.desk.chat:
+            return "chat"
+        if self.current:
+            hits = all(doc.source in OPENABLE for doc in self.current.report.docs)
+            return "results" if hits else "read"
+        return "empty"
+
+    def lay_out(self, small):
+        """Show the widgets of the mode, and return the width of the frame around them."""
+        mode, width = self.mode, self.size.width
+        chat, home = self.desk.chat, mode == "home"
+        talking = bool(self.desk.dialogue or self.sending)
+        self.reader.set_class(mode == "chat" and not talking, "empty-chat")
+        self.reader.anchor(mode == "chat" and talking)
         frame = self.query_one("#frame")
         frame.set_class(home, "home")
-        frame.set_class(self.desk.chat, "chat")
+        frame.set_class(chat, "chat")
         frame.set_class(mode == "confirm", "review")
-        margin = max(0, (width - (78 if home else 96 if self.desk.chat else 132)) // 2)
+        margin = max(0, (width - (78 if home else 96 if chat else 132)) // 2)
         frame.styles.margin = (0, margin)
         frame.styles.width = width - 2 * margin
         self.query_one("#logo").display = home
         self.line.display = not self.editing_key
         self.secret.display = self.editing_key
-        if home:
-            self.put("logo", logo(small, self.ru))
-        self.line.placeholder = self.tr(
-            "Search or paste a URL • / commands", "Поиск или ссылка • / команды"
-        )
-        if self.desk.chat:
-            self.line.placeholder = self.tr(
-                "Write a question  ·  / commands", "Задай вопрос  ·  / команды"
-            )
-        if self.pending:
-            self.line.placeholder = self.tr(
-                "Ctrl+G to send  ·  Esc to cancel", "Ctrl+G отправить  ·  Esc отменить"
-            )
-        self.line.border_title = (
-            self.tr(" Message ", " Сообщение ")
-            if self.desk.chat
-            else self.tr(" Search ", " Поиск ")
-        )
-        if self.pending:
-            self.line.border_title = self.tr(" Review request ", " Проверь запрос ")
-        elif value.startswith("/"):
-            self.line.border_title = self.tr(" Command ", " Команда ")
         split = mode == "results" and width >= 92
         self.options.set_class(split, "split")
         self.options.set_class(mode == "results", "results")
-        self.options.display = mode in ("results", "menu", "home") and (
-            bool(self.menu) or mode == "results"
-        )
-        self.reader.display = split or not self.options.display
+        listed = mode == "results" or (mode in ("menu", "home") and bool(self.menu))
+        self.options.display = listed
+        self.reader.display = split or not listed
         self.query_one("#meter").display = mode in ("read", "results", "chat")
         slider = self.query_one(BudgetBar)
-        slider.display = mode == "read" and current.view.docs[0].source not in (
-            "agent",
-            "handoff",
-            "desk",
-        )
+        own = ("agent", "handoff", "desk")
+        slider.display = mode == "read" and self.current.view.docs[0].source not in own
         if slider.display:
-            slider.show_budget(current, int(frame.styles.width.value) - 6, self.ru)
-        caption = Text()
-        if mode in ("home", "menu"):
-            caption.append(
-                self.tr("Quick actions", "Быстрые действия")
-                if home
-                else self.tr("API profiles", "Профили API")
-                if value.startswith("/agent ")
-                else self.tr("Commands", "Команды"),
-                LILAC,
-            )
-            options = []
-            for item in self.menu:
-                limit = max(12, frame.styles.width.value - (4 if small else 10))
-                if home:
-                    label = Text(item.label)
-                    col = int(min(39, max(6, limit - 10)))
-                    label.truncate(col - 1, overflow="ellipsis", pad=True)
-                    desc = Text(" ").append(label).append(" " + item.detail, MUTED)
-                elif value.startswith("/agent "):
-                    active = item.label == self.desk.agent.name
-                    desc = Text("● " if active else "  ", style=MINT if active else WHITE)
-                    label = Text(item.label)
-                    label.truncate(16, overflow="ellipsis", pad=True)
-                    desc.append(label).append("  " + item.detail, MUTED)
-                else:
-                    desc = Text(f"  {item.label:<15}")
-                    desc.append(item.detail, MUTED)
-                desc.truncate(int(limit), overflow="ellipsis")
-                options.append(desc)
-            self.options.set_options(options)
-            if options:
-                self.options.highlighted = 0
+            slider.show_budget(self.current, width - 2 * margin - 6, self.ru)
+        return width - 2 * margin
+
+    def label_line(self, value):
+        """What the input line is for right now."""
+        t = self.tr
+        hint = t("Search or paste a URL • / commands", "Поиск или ссылка • / команды")
+        title = t(" Search ", " Поиск ")
+        if self.desk.chat:
+            hint = t("Write a question  ·  / commands", "Задай вопрос  ·  / команды")
+            title = t(" Message ", " Сообщение ")
+        if self.pending:
+            hint = t("Ctrl+G to send  ·  Esc to cancel", "Ctrl+G отправить  ·  Esc отменить")
+            title = t(" Review request ", " Проверь запрос ")
+        elif value.startswith("/"):
+            title = t(" Command ", " Команда ")
+        self.line.placeholder = hint
+        self.line.border_title = title
+
+    # One method per mode. Each fills its widgets and returns the caption above them.
+
+    def show_menu(self, value, width, small):
+        home, profiles = self.mode == "home", value.startswith("/agent ")
+        limit = max(12, width - (4 if small else 10))
+        options = []
+        for item in self.menu:
+            if home:
+                label = Text(item.label)
+                label.truncate(min(39, max(6, limit - 10)) - 1, overflow="ellipsis", pad=True)
+                row = Text(" ").append(label).append(" " + item.detail, MUTED)
+            elif profiles:
+                active = item.label == self.desk.agent.name
+                row = Text("● " if active else "  ", style=MINT if active else WHITE)
+                label = Text(item.label)
+                label.truncate(16, overflow="ellipsis", pad=True)
+                row.append(label).append("  " + item.detail, MUTED)
             else:
-                self.put(
-                    "article",
-                    self.tr(
-                        "No matches. Press F1 for commands.", "Нет совпадений. F1 — список команд."
-                    ),
-                )
-        elif mode == "results":
-            docs = current.report.docs
-            old_index = self.places.get(id(current.view), (index, 0))[0]
-            col = int((width - 6) * 0.44) if split else width - 6
-            self.options.set_options(
-                [result_row(i, d, i in self.marked, col) for i, d in enumerate(docs, 1)]
-            )
-            self.options.highlighted = min(old_index or 0, len(docs) - 1)
-            caption.append(self.tr("Results", "Результаты") + f"  {len(docs)}", LILAC)
-            if self.marked:
-                caption.append(self.tr("   Selected ", "   Выбрано ") + str(len(self.marked)), MINT)
-            caption.append("   " + current.view.focus, MUTED)
-            self.preview()
-        elif mode == "key":
-            agent = self.desk.agent
-            self.secret.border_title = self.tr(" Session key ", " Ключ на сеанс ")
-            self.secret.placeholder = agent.key_env
-            caption.append(agent.name + "  ·  " + agent.protocol, LILAC)
-            info = Text(agent.url + "\n\n", style=SKY, overflow="fold")
-            info.append(
-                self.tr(
-                    "Only for this profile in this session. Enter saves in memory. Esc cancels.",
-                    "Только для этого профиля до выхода. Enter сохранит в памяти. Esc отменит.",
-                ),
-                WHITE,
-            )
-            info.append(
-                self.tr(
-                    "\n\n/key clear   Forget the session key", "\n\n/key clear   Забыть ключ сеанса"
-                ),
-                MUTED,
-            )
-            self.put("article", info)
-            self.reader.scroll_home(animate=False)
-        elif mode == "chat":
-            agent = self.desk.agent
-            caption.append("● " if agent.ready else "○ ", MINT if agent.ready else GOLD)
-            caption.append(agent.name, "bold " + WHITE)
-            caption.append("  ·  " + (agent.model or "/model ID"), LILAC)
-            if width >= 73:
-                caption.append("  ·  " + agent.protocol, MUTED)
-            waiting = self.sending.question if self.sending and self.dialogue else ""
-            self.put("article", conversation(self.desk, self.ru, waiting))
-            status = {
-                "session": self.tr("F5 session key", "F5 ключ сеанса"),
-                "environment": self.tr("F5 env key", "F5 ключ из среды"),
-                "none": self.tr("No key needed", "Без ключа"),
-                "missing": self.tr("F5 set key", "F5 ввести ключ"),
-                "invalid": self.tr("F5 fix key", "F5 проверить ключ"),
-            }[agent.key_status]
-            info = Text(status, MINT if agent.ready else GOLD)
-            info.append(self.tr("   Pinned ", "   На столе ") + str(len(self.desk.pins)), SKY)
-            info.append(
-                self.tr("   History ", "   Диалог ") + f"{len(self.desk.dialogue)}/3", MUTED
-            )
-            info.truncate(max(8, int(frame.styles.width.value) - 6), overflow="ellipsis")
-            self.put("meter", info)
-            if not has_messages:
-                self.reader.scroll_home(animate=False)
-            elif old != mode or waiting:
-                self.call_after_refresh(self.reader.scroll_end, animate=False)
-        elif mode == "read":
-            is_answer = current.report.docs[0].source == "agent"
-            caption.append(
-                self.tr("Reply", "Ответ") if is_answer else self.tr("Reader", "Чтение"), LILAC
-            )
-            if isinstance(current.view, Review):
-                caption = Text(self.tr("Changes", "Изменения"), style="bold " + LILAC)
-                stats = current.report.stats
-                if stats["change"] == "baseline":
-                    caption.append(self.tr("   First snapshot", "   Первый снимок"), GOLD)
-                else:
-                    caption.append(f"  +{stats['added']}", MINT)
-                    caption.append(f"  −{stats['removed']}", "#ff999f")
-            if current.view.focus:
-                caption.append("   " + current.view.focus, SKY)
-            self.page_text = article(current.report, current.view.focus)
-            self.read_page()
-        elif mode == "confirm":
-            req = self.pending
-            caption.append(req.agent.name + "  ·  " + req.agent.model + "  ·  ", LILAC)
-            caption.append(f"{len(req.preview()):,}" + self.tr(" chars", " симв."), GOLD)
-            self.put("article", request_preview(req, self.ru))
-            if old != "confirm":
-                self.reader.scroll_home(animate=False)
+                row = Text(f"  {item.label:<15}").append(item.detail, MUTED)
+            row.truncate(limit, overflow="ellipsis")
+            options.append(row)
+        self.options.set_options(options)
+        if options:
+            self.options.highlighted = 0
         else:
-            caption.append(self.tr("Workspace", "Рабочее место"), LILAC)
-            self.put("article", Text(self.guide(value)))
-        caption.truncate(max(12, width - 7), overflow="ellipsis")
-        self.put("caption", caption)
-        if current and mode in ("read", "results"):
-            self.put("meter", meter(current.report, width - 6, self.ru))
-        self.hints()
+            none = ("No matches. Press F1 for commands.", "Нет совпадений. F1 — список команд.")
+            self.put("article", self.tr(*none))
+        if home:
+            title = self.tr("Quick actions", "Быстрые действия")
+        elif profiles:
+            title = self.tr("API profiles", "Профили API")
+        else:
+            title = self.tr("Commands", "Команды")
+        return Text().append(title, LILAC)
+
+    def show_results(self, index):
+        view, docs = self.current.view, self.current.report.docs
+        width = self.size.width - 6
+        column = int(width * 0.44) if self.size.width >= 92 else width
+        place = self.places.get(id(view), (index, 0))[0]
+        rows = [result_row(i, doc, i in self.marked, column) for i, doc in enumerate(docs, 1)]
+        self.options.set_options(rows)
+        self.options.highlighted = min(place or 0, len(docs) - 1)
+        caption = Text().append(self.tr("Results", "Результаты") + f"  {len(docs)}", LILAC)
+        if self.marked:
+            caption.append(self.tr("   Selected ", "   Выбрано ") + str(len(self.marked)), MINT)
+        self.preview()
+        return caption.append("   " + view.focus, MUTED)
+
+    def show_key(self):
+        agent, t = self.desk.agent, self.tr
+        self.secret.border_title = t(" Session key ", " Ключ на сеанс ")
+        self.secret.placeholder = agent.key_env
+        info = Text(agent.url + "\n\n", style=SKY, overflow="fold")
+        info.append(
+            t(
+                "Only for this profile in this session. Enter saves in memory. Esc cancels.",
+                "Только для этого профиля до выхода. Enter сохранит в памяти. Esc отменит.",
+            ),
+            WHITE,
+        )
+        forget = t("/key clear   Forget the session key", "/key clear   Забыть ключ сеанса")
+        self.put("article", info.append("\n\n" + forget, MUTED))
+        self.reader.scroll_home(animate=False)
+        return Text().append(agent.name + "  ·  " + agent.protocol, LILAC)
+
+    def show_chat(self, old, width):
+        agent, t = self.desk.agent, self.tr
+        color = MINT if agent.ready else GOLD
+        waiting = self.sending.question if self.sending and self.dialogue else ""
+        self.put("article", conversation(self.desk, self.ru, waiting))
+        status = {
+            "session": t("F5 session key", "F5 ключ сеанса"),
+            "environment": t("F5 env key", "F5 ключ из среды"),
+            "none": t("No key needed", "Без ключа"),
+            "missing": t("F5 set key", "F5 ввести ключ"),
+            "invalid": t("F5 fix key", "F5 проверить ключ"),
+        }[agent.key_status]
+        info = Text(status, color)
+        info.append(t("   Pinned ", "   На столе ") + str(len(self.desk.pins)), SKY)
+        info.append(t("   History ", "   Диалог ") + f"{len(self.desk.dialogue)}/3", MUTED)
+        info.truncate(max(8, width - 6), overflow="ellipsis")
+        self.put("meter", info)
+        if not (self.desk.dialogue or self.sending):
+            self.reader.scroll_home(animate=False)
+        elif old != "chat" or waiting:
+            self.call_after_refresh(self.reader.scroll_end, animate=False)
+        caption = Text().append("● " if agent.ready else "○ ", color)
+        caption.append(agent.name, "bold " + WHITE)
+        caption.append("  ·  " + (agent.model or "/model ID"), LILAC)
+        if self.size.width >= 73:
+            caption.append("  ·  " + agent.protocol, MUTED)
+        return caption
+
+    def show_article(self):
+        view, report = self.current.view, self.current.report
+        if isinstance(view, Review):
+            caption = Text(self.tr("Changes", "Изменения"), style="bold " + LILAC)
+            if report.stats["change"] == "baseline":
+                caption.append(self.tr("   First snapshot", "   Первый снимок"), GOLD)
+            else:
+                caption.append(f"  +{report.stats['added']}", MINT)
+                caption.append(f"  −{report.stats['removed']}", "#ff999f")
+        else:
+            reply = report.docs[0].source == "agent"
+            title = self.tr("Reply", "Ответ") if reply else self.tr("Reader", "Чтение")
+            caption = Text().append(title, LILAC)
+        if view.focus:
+            caption.append("   " + view.focus, SKY)
+        self.page_text = article(report, view.focus)
+        self.read_page()
+        return caption
+
+    def show_request(self, old):
+        request = self.pending
+        self.put("article", request_preview(request, self.ru))
+        if old != "confirm":
+            self.reader.scroll_home(animate=False)
+        caption = Text()
+        caption.append(request.agent.name + "  ·  " + request.agent.model + "  ·  ", LILAC)
+        size = f"{len(request.preview()):,}" + self.tr(" chars", " симв.")
+        return caption.append(size, GOLD)
+
+    def show_guide(self, value):
+        self.put("article", Text(self.guide(value)))
+        return Text().append(self.tr("Workspace", "Рабочее место"), LILAC)
 
     def guide(self, line):
         guide = {
@@ -1098,9 +1125,12 @@ class EyeApp(App):
                 return True
             return session.submit(line)
 
+        future = detached(load)
+        self.loads = [job for job in self.loads if not job.done()] + [future]
+
         async def work():
             try:
-                result = await asyncio.to_thread(load)
+                result = await asyncio.wrap_future(future)
                 if ticket != self.ticket:
                     return
                 if request and self.dialogue:
@@ -1122,6 +1152,9 @@ class EyeApp(App):
                     self.reveal()
                 else:
                     self.paint()
+            except asyncio.CancelledError:
+                self.ticket += 1  # The app is closing, and its widgets are gone.
+                raise
             except Exception as exc:
                 if ticket == self.ticket:
                     if request:
@@ -1138,6 +1171,15 @@ class EyeApp(App):
                     self.hints()
 
         self.run_worker(work())
+
+    def start(self):
+        """Run until the user leaves. A page or a reply that still loads must not hold the terminal."""
+        self.run()
+        if any(not job.done() for job in self.loads):
+            # Python joins the threads of a download at exit. Loading never writes files.
+            for stream in (sys.stdout, sys.stderr):
+                stream.flush()
+            os._exit(self.return_code or 0)
 
     def reveal(self):
         self.show_home = False
