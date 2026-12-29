@@ -5,7 +5,7 @@ import pytest
 
 from eye import answers, engine
 from eye.compact import render
-from eye.net import EyeError, Response
+from eye.net import EyeError, Response, refused
 from eye.read import Document
 
 SITE = "https://stackoverflow.com"
@@ -128,9 +128,10 @@ def test_missing_question(serve):
         engine.lookup([SITE + "/questions/8"])
 
 
-def test_daily_limit_keeps_the_search_snippet(serve):
+@pytest.mark.parametrize("status", [400, 403, 429])
+def test_daily_limit_keeps_the_search_snippet(serve, status):
     pages, _ = serve
-    pages["questions/7"] = EyeError("api.stackexchange.com returned HTTP 400")
+    pages["questions/7"] = refused("api.stackexchange.com", status)
     found = Document("Yield", SITE + "/questions/7/yield", "stack", ["12 votes · 9 answers"])
     view = engine.open_results([found], "yield")
     assert view.docs == [found]

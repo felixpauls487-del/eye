@@ -147,6 +147,7 @@ jobs:
           name: windows-bundles
           path: |
             dist/*.exe
+            dist/eye-windows-x64.zip
             dist/NOTICES.txt
           if-no-files-found: error
 
@@ -265,7 +266,7 @@ jobs:
           awk -v head="## $version " 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md
           cd files
-          for name in eye-desktop-windows-x64.zip eye.exe eye-full.exe NOTICES.txt; do test -s "$name"; done
+          for name in eye-desktop-windows-x64.zip eye-windows-x64.zip eye.exe eye-full.exe NOTICES.txt; do test -s "$name"; done
           wheels=(eye_web_cli-"$version"-*.whl)
           test "${#wheels[@]}" = 5
           sha256sum -- * > ../SHA256SUMS

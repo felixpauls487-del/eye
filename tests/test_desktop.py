@@ -101,6 +101,25 @@ def test_drop_constraints(values):
         intake.sources(values)
 
 
+def test_sample_opens_while_another_source_is_selected(monkeypatch, tmp_path):
+    widgets = pytest.importorskip("PySide6.QtWidgets")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    app = widgets.QApplication.instance() or widgets.QApplication(["eye"])
+    from eye.window import Window
+
+    window = Window("en")
+    try:
+        for name in ("a", "b"):
+            source = intake.Source(tmp_path / f"{name}.txt")
+            window.items.append(intake.Item(source, Document(name, name, "text", ["Text"])))
+        window.reveal(1)
+        window.demo()
+        assert window.selected == 0 and window.items[0].doc.url == "demo://maps"
+        app.processEvents()
+    finally:
+        window.close()
+
+
 def test_partial_read(tmp_path):
     good = tmp_path / "a.txt"
     good.write_text("ok")

@@ -21,12 +21,13 @@ def page_range(value: str) -> tuple[int, int]:
 
 def extract_pdf(data: bytes, pages: tuple[int, int] | None):
     from pypdf import PdfReader
-    from pypdf.errors import PyPdfError
+    from pypdf.errors import DependencyError
 
     try:
         reader = PdfReader(BytesIO(data))
-        if reader.is_encrypted:
-            raise EyeError("This PDF is encrypted")
+        # Many files only forbid printing or editing and open without a password.
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise EyeError("This PDF needs a password")
         count = len(reader.pages)
         first, last = pages or (1, count)
         if last > count or last - first >= PAGE_LIMIT:
@@ -42,17 +43,11 @@ def extract_pdf(data: bytes, pages: tuple[int, int] | None):
             if size > LIMIT:
                 raise EyeError("Too much PDF text. Choose fewer pages with --pages")
             blocks.extend((n, paragraph) for paragraph in text.split("\n\n") if paragraph.strip())
-    except (
-        PyPdfError,
-        ValueError,
-        TypeError,
-        IndexError,
-        KeyError,
-        AttributeError,
-        RecursionError,
-        OverflowError,
-        OSError,
-    ) as exc:
+    except EyeError:
+        raise
+    except DependencyError as exc:  # AES needs a large library
+        raise EyeError("eye cannot read this kind of protected PDF. Print it to a new PDF") from exc
+    except Exception as exc:  # A damaged file can break the parser anywhere, even its assertions.
         raise EyeError("Could not parse PDF. Try a PDF with a readable text layer") from exc
     if not blocks:
         raise EyeError("No PDF text found. Scanned pages need OCR first")

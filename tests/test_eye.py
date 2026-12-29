@@ -2,6 +2,7 @@ import json
 import socket
 import subprocess
 import sys
+import threading
 
 import pytest
 import tiktoken
@@ -159,11 +160,61 @@ def test_invalid_url(url):
         net.check_url(url)
 
 
-@pytest.mark.parametrize("ip", ["127.0.0.1", "::1", "192.168.0.1", "169.254.169.254"])
+@pytest.mark.parametrize("ip", ["64:ff9b::808:808", "2606:4700::1111"])
+def test_public_ipv6_address(ip, monkeypatch):
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **kw: [(0, 0, 0, "", (ip, 80))])
+    assert net.public_ip("example.org", 80) == ip
+
+
+@pytest.mark.parametrize(
+    "ip",
+    [
+        *("127.0.0.1", "::1", "192.168.0.1", "169.254.169.254", "::ffff:10.0.0.1", "fe80::1%4"),
+        *("fec0:0:0:ffff::1", "64:ff9b::192.168.0.1", "2002:7f00:1::", "::127.0.0.1"),
+    ],
+)
 def test_private_address(ip, monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **kw: [(0, 0, 0, "", (ip, 80))])
     with pytest.raises(EyeError, match="public sites only"):
         net.public_ip("example.org", 80)
+
+
+@pytest.mark.parametrize("part", ["head", "body"])
+def test_a_site_that_never_finishes_its_answer(part, monkeypatch):
+    """Each byte arrives in time, so no single read is ever late."""
+    server = socket.create_server(("127.0.0.1", 0))
+    stop = threading.Event()
+
+    def drip():
+        client, _ = server.accept()
+        with client:
+            client.sendall(b"HTTP/1.1 200 OK\r\n")
+            if part == "body":
+                client.sendall(b"Content-Type: text/html\r\n\r\n")
+            while not stop.wait(0.05):
+                try:
+                    client.sendall(b"x")
+                except OSError:
+                    return
+
+    pool = net.urllib3.HTTPConnectionPool
+    port = server.getsockname()[1]
+    monkeypatch.setattr(net, "public_ip", lambda host, port: "127.0.0.1")
+    monkeypatch.setattr(net.urllib3, "HTTPConnectionPool", lambda ip, _: pool(ip, port))
+    done = []
+
+    def read():
+        with pytest.raises(EyeError, match="example.org did not answer in time"):
+            net.fetch("http://example.org/", patience=0.2)
+        done.append(True)
+
+    threading.Thread(target=drip, daemon=True).start()
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    reader.join(6)
+    stop.set()
+    server.close()
+    assert done, "still reading"
 
 
 def test_empty_stdin():

@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.8.4 • 2026-12-29
+
+This version is about text that eye lost without saying so. An excerpt could even say the opposite of its source.
+
+Added
+
+- Download eye for Windows as a folder, `eye-windows-x64.zip`. It starts in 0.2 seconds, while `eye.exe` unpacks itself for 1.8 seconds before every command.
+
+Changed
+
+- Show Eye Desktop about twice as fast at the first start. Antivirus programs check a new program before it runs, and it is now half the size. The download is 13 MB smaller.
+- Give up on a page after 45 seconds. A site that sent a byte now and then could keep eye, and every later request of an AI, waiting forever.
+- Tell AI programs which values an argument can have.
+
+Fixed
+
+- Keep warnings and notes that a page puts beside its text, for example on the sites of Cloudflare, Google and Firebase and in RFCs.
+- Keep sentences whole in text files and PDFs. "In no event shall" no longer gets lost before "the authors be liable".
+- Read pages that lie inside one form, such as those of nalog.gov.ru, and pages with a single small card.
+- Keep the rows of a table together when its cells contain paragraphs, as in the Python documentation.
+- Read folded answers and hidden tabs, and the whole text of RSS and Atom entries.
+- Keep the snapshot when a site shows a robot check instead of the page.
+- Answer an AI program also after a page that crashes the tokenizer. Eight such pages stopped the MCP server.
+- Read PDFs that only forbid printing, and report a damaged PDF instead of stopping.
+- Leave the terminal reader at once while a page loads.
+- Open the sample in the desktop while another source is selected.
+- Give the earlier entry back when Claude Code refuses the new one.
+- Refuse local addresses in outdated forms of IPv6.
+- Follow redirects to addresses with Cyrillic letters or spaces, and read the encoding of a page in any spelling.
+- Bring back the hints about sites without `llms.txt` and the daily limit of Stack Overflow. Name the limit of GitHub.
+
+The first comparison with an older snapshot can show recovered text as new.
+
 ## 0.8.0 • 2026-12-28
 
 This version is for people who do not know words such as "token" or "MCP".

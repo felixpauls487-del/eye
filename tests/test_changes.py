@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from eye import cli
+from eye import cli, read
 from eye.changes import compare, difference, snapshot
 from eye.engine import View
-from eye.net import EyeError
+from eye.net import EyeError, Response
 from eye.read import Document
 
 
@@ -151,6 +151,40 @@ def test_failed_delivery_keeps_baseline(tmp_path, monkeypatch, capsys, failure, 
         assert "− Old" in retry["text"] and "+ New" in retry["text"]
     assert cli.main(args) == 0
     assert json.loads(capsys.readouterr().out)["stats"]["change"] == "unchanged"
+
+
+def test_a_robot_check_does_not_replace_the_snapshot(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("EYE_STATE_DIR", str(tmp_path))
+    rules = "".join(f"<p>Plan {n} allows {n * 10} requests per minute.</p>" for n in range(30))
+    check = "<title>Just a moment...</title><p>Checking your browser before opening the site.</p>"
+    pages = [rules, check, check, rules.replace("allows 30 ", "allows 99 ")]
+    monkeypatch.setattr(
+        read, "get", lambda url, **options: Response(url, pages.pop(0), "text/html")
+    )
+
+    def run(*args):
+        code = cli.main(["https://example.org/plans", "--changes", "--json", *args])
+        return code, json.loads(capsys.readouterr().out)
+
+    assert run()[1]["stats"]["change"] == "baseline"
+    for option in ([], ["--full"]):
+        code, reply = run(*option)
+        assert code == 1 and "snapshot is unchanged" in reply["error"]
+        assert str(next(tmp_path.rglob("snapshots/*.json"))) in reply["error"]
+    code, reply = run()
+    assert code == 0 and (reply["stats"]["added"], reply["stats"]["removed"]) == (1, 1)
+
+
+def test_a_page_that_is_always_short_can_be_compared(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("EYE_STATE_DIR", str(tmp_path))
+    filler = "<script>" + "x" * 60_000 + "</script>"
+    pages = [f"{filler}<p>Status: {word}</p>" for word in ("open", "closed")]
+    monkeypatch.setattr(
+        read, "get", lambda url, **options: Response(url, pages.pop(0), "text/html")
+    )
+    for change in ("baseline", "changed"):
+        assert cli.main(["https://example.org/status", "--changes", "--json"]) == 0
+        assert json.loads(capsys.readouterr().out)["stats"]["change"] == change
 
 
 @pytest.mark.parametrize("args", [["query"], ["-"], ["--demo"], ["https://example.org", "--links"]])

@@ -4,6 +4,7 @@ import io
 
 import pytest
 
+from eye import net
 from eye.net import EyeError, Response, decode
 from eye.read import parse, read_file, read_input
 
@@ -26,6 +27,36 @@ RUSSIAN = "Привет, мир. Это обычная проверка стар
 )
 def test_encoding_from_the_server(codec, charset):
     assert decode(RUSSIAN.encode(codec), charset) == RUSSIAN
+
+
+def test_the_name_of_the_header_field_can_be_in_capitals(monkeypatch):
+    text = "Το όριο είναι τριάντα δευτερόλεπτα"
+
+    class Pool:
+        """Answers like urllib3, without a network."""
+
+        status, headers = 200, {"Content-Type": "text/html; Charset=Windows-1253"}
+
+        def __init__(self, *args):
+            self.parts = [text.encode("cp1253"), b""]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def urlopen(self, *args, **options):
+            return self
+
+        def read(self, size):
+            return self.parts.pop(0)
+
+        read1 = read
+
+    monkeypatch.setattr(net, "public_ip", lambda host, port: "192.0.2.1")
+    monkeypatch.setattr(net.urllib3, "HTTPConnectionPool", Pool)
+    assert net.fetch("http://example.org/").text == text
 
 
 @pytest.mark.parametrize("codec", ["cp1251", "koi8-r", "cp866"])

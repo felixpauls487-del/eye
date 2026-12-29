@@ -6,14 +6,18 @@ import json
 import re
 import socket
 import ssl
+import threading
+import time
 from dataclasses import dataclass
-from urllib.parse import urljoin, urlsplit
+from string import punctuation
+from urllib.parse import quote, urljoin, urlsplit
 
 import urllib3
 
 from . import __version__, cache
 
 LIMIT = 4 * 1024 * 1024
+WHOLE = 5  # A page with its redirects may take this many times the wait for one answer.
 AGENT = f"eye-cli/{__version__} (+https://github.com/felixpauls487-del/eye)"
 
 
@@ -34,14 +38,14 @@ class Response:
             raise EyeError("Expected JSON from the provider") from exc
 
 
-def refused(host, status):
+def refused(host, status, spent=False):
     """What an answer without a page means. Other modules look for the first sentence."""
-    if status in (401, 403):
+    if status == 429 or spent:
+        hint = ". Too many requests, try again later"
+    elif status in (401, 403):
         hint = ". The site does not show this page to programs"
     elif status in (404, 410):
         hint = ". There is no such page"
-    elif status == 429:
-        hint = ". Too many requests, try again later"
     else:
         hint = ". The site has a problem, try again later" if status >= 500 else ""
     return EyeError(f"{host} returned HTTP {status}{hint}")
@@ -82,11 +86,26 @@ def check_url(url):
         raise EyeError("Use a public HTTP(S) URL without credentials on port 80 or 443") from exc
 
 
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+def local(ip):
+    """Whether an address belongs to a private network, also one written inside an IPv6 address."""
+    if not ip.is_global or ip.is_multicast:
+        return True
+    if ip.version == 4:
+        return False
+    if ip in NAT64:
+        # Networks without IPv4 reach public sites this way, so look at the address inside.
+        return local(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+    # Forms that no public site uses any more: fec0::1, 2002:7f00:1:: and ::127.0.0.1
+    return ip.is_site_local or ip.sixtofour is not None or int(ip) < 1 << 32
+
+
 def public_ip(host, port):
     addresses = [row[4][0] for row in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
     for addr in addresses:
-        ip = ipaddress.ip_address(addr)
-        if not ip.is_global or ip.is_multicast or "%" in addr:
+        if "%" in addr or local(ipaddress.ip_address(addr)):
             raise EyeError("eye opens public sites only, not addresses inside a private network")
     if not addresses:
         raise EyeError("No public address found")
@@ -165,7 +184,42 @@ def get(url, **options):
     return response
 
 
-def fetch(url, *, api_key=None, allow_pdf=False, script=False, patience=9):
+def fetch(url, *, patience=9, **options):
+    """Read a public address within a fixed time, however slowly the site sends it.
+
+    The timeout of a socket starts again with every byte, and a name lookup has none at all.
+    """
+    result = []
+    until = time.monotonic() + WHOLE * patience
+
+    def work():
+        try:
+            result.append(download(url, until, patience, **options))
+        except BaseException as exc:
+            result.append(exc)
+
+    # A site that never ends its answer must not keep the program open either.
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(WHOLE * patience)
+    if not result:
+        raise unreachable(urlsplit(url).hostname, TimeoutError())
+    if isinstance(result[0], BaseException):
+        raise result[0]
+    return result[0]
+
+
+def body(response, until):
+    """Up to one byte more than the limit. Stops when the time is over."""
+    data = bytearray()
+    while len(data) <= LIMIT and (part := response.read1(65536)):
+        data += part
+        if time.monotonic() > until:
+            raise TimeoutError
+    return bytes(data)
+
+
+def download(url, until, patience, *, api_key=None, allow_pdf=False, script=False):
     for _ in range(6):
         parts = check_url(url)
         host = parts.hostname.encode("idna").decode()
@@ -205,12 +259,15 @@ def fetch(url, *, api_key=None, allow_pdf=False, script=False, patience=9):
                 if r.status in (301, 302, 303, 307, 308) and r.headers.get("Location"):
                     if api_key:
                         raise EyeError("Refusing API redirect")
-                    url = urljoin(url, r.headers["Location"])
+                    # Many servers send the address as it is, and the library reads it as Latin-1.
+                    place = r.headers["Location"].strip().encode("latin-1", "ignore")
+                    url = urljoin(url, quote(place, safe=punctuation))
                     continue
                 if r.status in (202, 403, 429) and host == "html.duckduckgo.com":
                     raise EyeError("DuckDuckGo unavailable")
                 if r.status != 200:
-                    raise refused(host, r.status)
+                    # GitHub answers 403 when an address has used up its ten searches per minute.
+                    raise refused(host, r.status, r.headers.get("X-RateLimit-Remaining") == "0")
                 mime = r.headers.get("Content-Type", "text/plain").split(";")[0].lower()
                 pdf = allow_pdf and mime == "application/pdf"
                 if not (
@@ -221,10 +278,10 @@ def fetch(url, *, api_key=None, allow_pdf=False, script=False, patience=9):
                     or "xml" in mime
                 ):
                     raise EyeError(f"eye reads pages, text and PDF, but this is {mime}")
-                data = r.read(LIMIT + 1)
+                data = body(r, until)
                 if len(data) > LIMIT:
                     raise EyeError("Response exceeds 4 MiB")
-                encoding = r.headers.get("Content-Type", "").partition("charset=")[2]
+                encoding = r.headers.get("Content-Type", "").lower().partition("charset=")[2]
                 return Response(url, data if pdf else decode(data, encoding), mime)
         except (OSError, urllib3.exceptions.HTTPError, ValueError) as exc:
             raise unreachable(host, exc) from exc

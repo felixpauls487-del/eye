@@ -15,7 +15,7 @@ from .cache import state_root
 from .compact import full, render, tokens
 from .engine import View
 from .net import EyeError
-from .read import Document
+from .read import LITTLE, THIN, Document
 
 
 def snapshot(doc):
@@ -122,6 +122,15 @@ def snapshot_path(source, doc, pages=None, ocr=None, rendered=False):
     return state_path(json.dumps([source, pages, ocr, rendered, doc.source]))
 
 
+def check(doc, previous, path=None):
+    """Refuse to compare a robot check or a load error with the page. It would replace the snapshot."""
+    if doc.notice == THIN and previous and sum(map(len, previous)) >= LITTLE:
+        raise EyeError(
+            "Almost no text this time. The site may check for robots. The snapshot is unchanged, "
+            "try again later" + (f". If the page is this short now, delete {path}" if path else "")
+        )
+
+
 def load(path):
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -208,7 +217,9 @@ def show_changes(view, args, ui):
     doc = view.docs[0]
     source = str(Path(args.file).resolve()) if args.file else args.target[0]
     path = snapshot_path(source, doc, args.pages, args.ocr, args.render)
-    report = compare(view, load(path), args.budget, args.full)
+    previous = load(path)
+    check(doc, previous, path)
+    report = compare(view, previous, args.budget, args.full)
     if report.stats["change"] == "baseline":
         view.warnings.append("First read. Repeat this command to see changes.")
     if getattr(args, "copy", False):

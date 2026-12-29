@@ -4,7 +4,7 @@ from collections import OrderedDict
 import pytest
 
 from eye import engine, llms, read, server
-from eye.net import EyeError, Response
+from eye.net import EyeError, Response, refused
 
 SITE = "https://docs.example"
 INDEX = """# Example Docs
@@ -31,7 +31,7 @@ def serve(monkeypatch, pages):
     def get(url, **options):
         asked.append(url)
         if url not in pages:
-            raise EyeError("docs.example returned HTTP 404")
+            raise refused("docs.example", 404)
         text = pages[url]
         return Response(url, text, "text/html" if text.startswith("<") else "text/plain")
 

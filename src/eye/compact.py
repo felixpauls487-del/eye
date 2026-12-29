@@ -25,6 +25,7 @@ SECTION = 12  # How many passages below a heading still belong to it
 INSIDE = 0.6  # How much a focus word inside a longer name in code counts, as in MAX_RETRIES
 NAMED = 14  # What a line of code earns when it sets a name made of the focus words
 BELOW = 0.5  # How much a match in the caption of a picture counts
+BLANK = 50_000  # Characters. No real text has so many spaces in a row
 CUT = 300  # Longer paragraphs compete as groups of whole sentences
 FLOOR = 600  # Cutting a short page further loses answers and saves little
 NEAR = 300  # How many characters away a bracket still encloses the end of a sentence
@@ -54,8 +55,16 @@ def encoding():
         raise EyeError("Cannot load cl100k_base. Connect once to download the tokenizer.") from exc
 
 
+def encode(text):
+    """Token numbers. The tokenizer crashes on about a million spaces in a row, so split those."""
+    if len(text) < BLANK or not re.search(rf"\s{{{BLANK}}}", text):
+        return encoding().encode_ordinary(text)
+    parts = (text[i : i + BLANK] for i in range(0, len(text), BLANK))
+    return [number for part in parts for number in encoding().encode_ordinary(part)]
+
+
 def tokens(text):
-    return len(encoding().encode_ordinary(text))
+    return len(encode(text))
 
 
 def fold(text):
@@ -320,7 +329,7 @@ def window(piece, target, remaining):
     prefix = suffix = ""
     if (marker := re.match(r"~~~[^\n]*\n", piece)) and piece.endswith("\n~~~"):
         prefix, piece, suffix = marker[0], piece[marker.end() : -4], "\n~~~"
-    elif marker := re.match(r"\[p\.\d+\] ", piece):
+    elif marker := MARK.match(piece):
         prefix = marker[0]
         piece = piece[len(prefix) :]
     size = remaining - tokens(prefix + suffix) - 5
@@ -331,7 +340,7 @@ def window(piece, target, remaining):
         others = set().union(*related(target, words(piece)).values())
         match = next((m for m in WORD.finditer(piece) if m[0].casefold() in others), None)
     offset = tokens(piece[: match.start()]) if match else 0
-    ids = encoding().encode_ordinary(piece)
+    ids = encode(piece)
     start = max(0, min(offset - size // 3, len(ids) - size))
     fragment = encoding().decode(ids[start : start + size], errors="ignore").strip()
     if not fragment:

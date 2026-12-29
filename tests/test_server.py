@@ -1,4 +1,5 @@
 import asyncio
+import io
 import json
 import re
 import sys
@@ -60,6 +61,22 @@ def test_bad_input(name, args):
     assert reply["result"]["isError"]
 
 
+@pytest.mark.parametrize(
+    ("args", "hint"),
+    [
+        ({"query": "x", "limit": 50}, "Invalid limit. Use a whole number from 1 to 10"),
+        ({"query": "x", "budget": "700"}, "Invalid budget. Use a whole number from 32 to 8000"),
+        ({"query": "x", "source": "google"}, "Invalid source. Use one of auto, web, "),
+        ({"query": ""}, "Invalid query. Use a text of up to 2048 characters"),
+        ({"q": "x"}, "eye_search needs query and takes query, source, limit, budget, focus"),
+    ],
+)
+def test_errors_say_what_is_allowed(args, hint):
+    with pytest.raises(EyeError) as error:
+        server.validate("eye_search", args)
+    assert hint in str(error.value)
+
+
 def test_warning_does_not_suggest_a_missing_option(monkeypatch):
     doc = Document("Site", "https://example.org/", "page", ["Menu"], notice=THIN)
     monkeypatch.setattr(engine, "read", lambda url, pages: doc)
@@ -85,6 +102,42 @@ def test_mcp_comparison_is_session_local(monkeypatch):
     assert "No changes" in server.invoke("eye_changes", args, state)
     assert "Baseline" in server.invoke("eye_changes", args, OrderedDict())
     assert server.respond({"jsonrpc": "2.0", "method": "notifications/initialized"}, state) is None
+
+
+def test_a_robot_check_keeps_the_session_baseline(monkeypatch):
+    page = Document("Plans", "https://example.org/", "page", ["Ten requests per minute. " * 40])
+    check = Document("Wait", page.url, "page", ["Checking your browser"], notice=THIN)
+    docs, history = [page, check, page], OrderedDict()
+    monkeypatch.setattr(engine, "read", lambda url, pages: docs.pop(0))
+
+    def call():
+        return server.invoke("eye_changes", {"url": page.url}, history)
+
+    call()
+    with pytest.raises(EyeError, match="snapshot is unchanged"):
+        call()
+    assert "No changes" in call()
+
+
+def test_a_page_of_spaces_gets_an_answer(monkeypatch):
+    """The tokenizer crashes on it with an error that is not an Exception."""
+    page = Document("Blank", "https://example.org/", "text", [" " * 1_100_000 + "end"])
+    monkeypatch.setattr(engine, "read", lambda url, pages: page)
+    text = server.invoke("eye_read", {"url": page.url}, OrderedDict())
+    assert "example.org" in text and tokens(text) < 800
+
+
+def test_a_crash_does_not_take_a_place_in_the_queue(monkeypatch):
+    def crash(url, pages):
+        raise KeyboardInterrupt  # Like the crash of a library, not an Exception
+
+    monkeypatch.setattr(engine, "read", crash)
+    output = io.StringIO()
+    session = server.StdioSession(output)
+    call = {"name": "eye_read", "arguments": {"url": "https://example.org/"}}
+    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call}
+    session.run(io.BytesIO(json.dumps(request).encode() + b"\n"))
+    assert json.loads(output.getvalue())["error"]["code"] == -32603 and not session.calls
 
 
 def marker(reply, name):

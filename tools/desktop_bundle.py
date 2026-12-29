@@ -11,6 +11,13 @@ from pathlib import Path
 
 from windows_bundle import notices, version_file
 
+# Parts of the terminal reader and of installers. Antivirus programs read the whole executable
+# before its first start, which takes about 0.7 seconds for each megabyte.
+UNUSED = (
+    "textual pygments markdown_it setuptools _distutils_hack distutils pkg_resources pydoc".split()
+)
+LARGEST = 7_000_000  # Bytes
+
 
 def verify_window(path):
     """Wait for the packaged app's own main window, then close it normally."""
@@ -87,11 +94,14 @@ if __name__ == "__main__":
             "tiktoken_ext.openai_public",
             "--exclude-module",
             "PySide6.QtWebEngineCore",
+            *(option for name in UNUSED for option in ("--exclude-module", name)),
             "examples/desktop.py",
         ],
         check=True,
     )
     folder = Path("dist") / name
+    # Draws OpenGL without a graphics card. The window does not use OpenGL.
+    (folder / "_internal" / "PySide6" / "opengl32sw.dll").unlink()
     files = {file.name for file in folder.rglob("*")}
     assert {
         "Eye-Desktop.exe",
@@ -101,6 +111,8 @@ if __name__ == "__main__":
         "Qt6Widgets.dll",
         "qwindows.dll",
     } <= files
+    size = (folder / "Eye-Desktop.exe").stat().st_size
+    assert size < LARGEST, f"Eye-Desktop.exe has grown to {size:,} bytes and will start slowly"
     notices()
     shutil.copyfile("dist/NOTICES.txt", folder / "NOTICES.txt")
     (folder / "README.txt").write_text(

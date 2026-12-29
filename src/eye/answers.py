@@ -3,11 +3,10 @@
 import re
 from datetime import datetime, timezone
 from html import unescape
-from textwrap import wrap
 from urllib.parse import urlencode
 
 from .net import EyeError, Response, get
-from .read import Document, clean, html_page
+from .read import ROOM, Document, clean, html_page, pieces
 
 API = "https://api.stackexchange.com/2.3/"
 SITES = re.compile(
@@ -17,7 +16,6 @@ SITES = re.compile(
 QUESTION = re.compile(r"/(?:questions|q)/(\d+)(?:/[^/]*(?:/(\d+))?)?/?")
 ANSWER = re.compile(r"/a/(\d+)(?:/\d+)?/?")
 SHOWN = 4
-ROOM = 480  # Characters. Longer passages are split later and would lose their marker.
 
 
 def ask(path, site, **options):
@@ -26,7 +24,7 @@ def ask(path, site, **options):
         return get(f"{API}{path}?{query}").json()["items"]
     except EyeError as exc:
         # The service answers HTTP 400 when an address has used up its requests.
-        if re.search(r"HTTP (?:400|403|429)$", str(exc)):
+        if re.search(r"returned HTTP (?:400|403|429)\b", str(exc)):
             raise EyeError(
                 "Stack Overflow refused the request, probably its daily limit. Try again later"
             ) from exc
@@ -44,21 +42,6 @@ def credit(post, *facts):
     if edited := post.get("last_edit_date"):
         dates += f", edited {day(edited)}"
     return " · ".join([f"by {author}", *filter(None, facts), f"{post['score']} votes", dates])
-
-
-def pieces(block):
-    """Split a long paragraph between sentences."""
-    part = ""
-    for sentence in re.split(r"(?<=[.!?])\s+", block) if len(block) > ROOM else [block]:
-        for text in (
-            wrap(sentence, ROOM, break_on_hyphens=False) if len(sentence) > ROOM else [sentence]
-        ):
-            if part and len(part) + len(text) >= ROOM:
-                yield part
-                part = ""
-            part += " " * bool(part) + text
-    if part:
-        yield part
 
 
 def passages(page, name, mark=""):
